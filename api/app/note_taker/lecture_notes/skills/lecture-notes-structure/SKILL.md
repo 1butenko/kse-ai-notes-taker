@@ -24,8 +24,11 @@ the table of contents, numbering, citations and styling. Never write a `---` met
    student will be able to do. Use a bulleted list; the rows are not numbered.
 3. **Concept sections**: one `##` per big idea from the syllabus subtopics, in teaching order.
    Inside each, `###` for sub-steps. Each section follows: intuition, then the formal statement,
-   then a worked example, then a check-yourself question. Put a visual in most sections.
-4. **Putting it together**: how the ideas connect, ideally a concept map (`{dot}`).
+   then a worked example, then a check-yourself question. Add a visual where it shows something
+   the text alone cannot; a section without one gets none.
+4. **Putting it together**: how the ideas connect, in a short paragraph or table. Use a concept
+   map (`{dot}`) only when the ideas connect in more than a straight line. It is the note's one
+   overview diagram: no separate roadmap or workflow diagram besides it.
 5. **Summary**: a `callout-important` with the 5 to 8 points a student must remember.
 6. **Key terms**: a two-column table (term, meaning), with the original-language term in
    brackets when the reading is in another language.

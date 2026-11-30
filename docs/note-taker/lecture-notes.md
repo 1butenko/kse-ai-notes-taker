@@ -28,7 +28,7 @@ The writer's prompt sets this workflow:
 1. Plan with `write_todos`.
 2. Read the brief, the skills it needs and every reading.
 3. Call `task("motivation")` once; if the subagent drafted a hook, the note opens with it (see [The hook](#the-hook)).
-4. Outline: sections in teaching order, a visual and a worked example for each.
+4. Outline: sections in teaching order, a worked example for each, and a visual only where it shows what text cannot; then one to three `{ojs}` explorers for the ideas a student can vary.
 5. Write `/notes/index.qmd` (body only) and any `/notes/assets/*.svg`.
 6. Call `render_notes` and fix problems until it says OK.
 7. Call `task("reviewer")` once and fix what it reports. A second review is allowed only after large changes.
@@ -94,6 +94,24 @@ How the visuals are drawn:
 | `{ojs}` (Observable JS) | In the browser; Inputs, Plot and d3 load from jsDelivr | Shown in the page |
 | Math | MathJax from jsDelivr | — |
 
+## Choosing visuals
+
+The writer prompt, the reviewer prompt and the skills share one rule: a visual earns its place. Before this rule, production notes had about 5.5 `{dot}` diagrams each, mostly roadmaps and data drawn as boxes.
+
+| Idea | Visual |
+|------|--------|
+| Data, a function, an error, anything over time or with axes | `{ojs}` plot (with a slider if a parameter matters) or SVG; never boxes |
+| Geometry, a labelled schematic | SVG figure |
+| A comparison; several views of one idea | Table; tabset |
+| Branches, loops, dependencies, a taxonomy | `{dot}` |
+| A timeline or message sequence | `{mermaid}` |
+| A straight chain of steps | Numbered list |
+
+- At most one overview diagram (roadmap, workflow or concept map) per note. "Putting it together" is a paragraph or table by default.
+- `{dot}` size: at most 5 nodes in one left-to-right row, about 10 in all, short labels.
+- Explorers: for each big idea the writer asks what a student could change. It aims for one to three explorers and starts from a template in `ojs-interactive` (combining vectors, forecast-origin split, residuals). Topics with nothing to vary may have none.
+- The reviewer flags, as `should fix`, restating diagrams, straight chains, data drawn as boxes, extra overview diagrams, wide left-to-right rows and a missing explorer.
+
 ## The hook
 
 The note opens with a hook: a few sentences and one piece of media, right under the title and before "What you will learn". Its job is to make the student want to learn the lecture. It is not a callout and has no heading, because readers skip anything that looks like a "Motivation" box. It is written as `::: {.hook}`, which `lecture-notes.css` draws as the page's lead paragraph, with full-width media, a muted caption and a short fade-in.
@@ -136,9 +154,9 @@ DNS rebinding between the check and the connection is not prevented.
 | `motivation-hooks` | When a hook is needed, its four kinds, and its devices (web image, animated SVG, "try it first") |
 | `callouts-and-theorems` | Callout meanings, collapsed proofs, `#def-`/`#thm-` blocks |
 | `math-explanations` | MathJax-safe math, numbered equations, step-by-step derivations |
-| `graphviz-diagrams` | Concept maps, trees, flowcharts and state machines in `{dot}` |
+| `graphviz-diagrams` | `{dot}` for branching structures (trees, decisions, state machines, one concept map); when not to use it; size limits |
 | `mermaid-diagrams` | A safe subset for sequence diagrams, timelines and flowcharts |
-| `ojs-interactive` | Slider and plot explorers, interactive self-checks |
+| `ojs-interactive` | Slider and plot explorers from three tested templates, interactive self-checks, words the validator refuses |
 | `svg-figures` | Hand-made, accessible SVG figures |
 | `layout-tabsets-tables` | Tabsets, columns, margin notes, figure grids, tables |
 | `worked-examples-and-self-check` | Worked and faded examples, "try it", misconceptions, retrieval questions |
