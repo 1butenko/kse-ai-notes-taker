@@ -42,8 +42,8 @@ Defined in [.env.example](../../.env.example); the real values live in `.env`.
 | API | `API_PORT`, `PUBLIC_API_URL` (absolute base for links in downloaded notes, including any path prefix) |
 | Moodle | `MOODLE_URL`, `MOODLE_TOKEN` |
 | Models | `OPENROUTER_API_KEY` (optional; without it syllabus transcription is off), `NOTE_TAKER_MODEL` |
-| Sign-in | `API_AUTH_SECRET` (same value for web, api and worker), `PLATFORM_ADMINS` (JSON list of admin emails), `OPEN_COURSE_ACCESS` (test servers only: everyone is an admin), `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_ALLOWED_DOMAINS` |
-| AWS | `AWS_REGION`, `S3_BUCKET`, `DB_HOST`, `DB_NAME` (Aurora uses IAM auth) |
+| Sign-in | `API_AUTH_SECRET` (same value for web, api and worker), `PLATFORM_ADMINS` (JSON list of admin emails), `OPEN_COURSE_ACCESS` (test servers only: everyone is an admin), `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_ALLOWED_DOMAINS`, `MEMBER_EMAIL_DOMAINS` (JSON list of domains a course member's email may have, default `["kse.org.ua"]`; a `Settings` field, not in `.env.example`) |
+| AWS | `AWS_REGION`, `S3_BUCKET`, `DB_HOST`, `DB_NAME` (default `postgres`), `DB_PORT` (5432), `DB_USER` (`postgres`); Aurora uses IAM auth. `DB_PORT` and `DB_USER` are `Settings` defaults, not in `.env.example` |
 | Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`, `LANGFUSE_TRACING` (traces every model call with user, session and cost; attached PDFs are never sent, text prompts are); `ENVIRONMENT` is the Langfuse environment (`production` in `compose.prod.yaml`) |
 | Lecture notes | `LECTURE_NOTES_MODEL`, `LECTURE_NOTES_REVIEWER_MODEL`, `LECTURE_NOTES_MAX_CHARS`, `LECTURE_NOTES_MAX_RENDERS`, `LECTURE_NOTES_CONCURRENCY`, `LECTURE_NOTES_WEB` (default on), `LECTURE_NOTES_SEARCH_MODEL` (empty: `OPENROUTER_MODEL`), `LECTURE_NOTES_MAX_SEARCHES` (6), `LECTURE_NOTES_MAX_IMAGES` (4) |
 
@@ -92,7 +92,7 @@ On the AWS instance, `.env` comes from the SSM SecureString parameter `/kse-note
 
 The `docker` entry ignores minor and major updates of the `python` image, so it stays on 3.12 (see Docker: API image); patch-level updates still come.
 
-`uv` and `npm` allow at most 5 open PRs each. Major updates for them arrive as separate PRs, except `@types/node`: its major updates are ignored so the types stay on Node 24 (the `node:24` runtime in `web/Dockerfile`). After merging a web dependency change, rebuild the web container (`docker compose up -d --build -V web`).
+`uv` and `npm` allow at most 5 open PRs each. Major updates for them arrive as separate PRs, except `@types/node`: its major updates are ignored so the types stay on Node 24. `web/Dockerfile` itself builds from `node:26-alpine` and CI uses Node 26; the comment in `dependabot.yml` that says `node:24` is out of date. After merging a web dependency change, rebuild the web container (`docker compose up -d --build -V web`).
 
 ## CI: Claude code review
 
