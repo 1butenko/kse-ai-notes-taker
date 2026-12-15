@@ -1,6 +1,6 @@
 # Operations
 
-How to run the project locally, what the environment variables do, how the Docker images are built, how the backend is deployed, and what CI does. Locally everything runs in Docker Compose (`api`, `worker`, `web`). In production the backend (`api` + `worker`) runs on an AWS EC2 host behind CloudFront and the web runs on Vercel.
+How to run the project locally, what the environment variables do, how the Docker images are built, how the backend is deployed, and what CI does. Locally the `api` and `worker` run in Docker Compose and the web runs on the host (the Docker `web` service is optional, behind the `web` profile). In production the backend (`api` + `worker`) runs on an AWS EC2 host behind CloudFront and the web runs on Vercel.
 
 ## Layout
 
