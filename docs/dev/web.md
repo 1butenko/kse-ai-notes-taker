@@ -48,12 +48,13 @@ The web app (`web/`) is a Next.js App Router app with TypeScript, Tailwind and s
 ## Interfaces
 
 - Scripts: `npm run dev | build | lint | test` (vitest, `src/**/*.test.ts`), `npm run test:e2e:notes` (`e2e/notes/stack.mjs`).
-- In Docker the dev server runs with `--webpack` and `WATCHPACK_POLLING=true` (see `compose.yaml`) so file edits on a Windows host are seen.
+- Local dev runs on the host: `npm run dev:local` ([scripts/dev.mjs](../../web/scripts/dev.mjs)) starts `next dev` (Turbopack) with the sign-in variables from the root `.env`, `API_URL=http://localhost:${API_PORT}` and `AUTH_URL=http://localhost:3000`. The optional Docker web (`docker compose --profile web up`) runs with `--webpack` and `WATCHPACK_POLLING=true` so edits on a Windows host are seen, and is much slower.
+- `MarkdownPreview` (react-markdown, KaTeX) is loaded with `next/dynamic` in `file-viewer.tsx`, only when a Markdown reading is opened.
 - Editor libraries: Plate (`@platejs/*`), `@viz-js/viz`, KaTeX.
 
 ## Conventions and gotchas
 
 - Build UI from shadcn components; style with theme tokens (see `CLAUDE.md`).
 - The published page's look lives in `api/app/note_taker/lecture_notes/templates/lecture-notes.css`. When it changes, update `notes-editor.css` to match.
-- After adding npm packages, rebuild the container: `docker compose up -d --build -V web`.
+- After adding npm packages, restart `npm run dev:local`; for the Docker web, rebuild it: `docker compose --profile web up -d --build -V web`.
 - The `(page)` route group exists so the notes viewer and editor can fill the whole width; put a normal page under `(page)`.

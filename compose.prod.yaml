@@ -1,10 +1,12 @@
 # Production backend on the AWS EC2 host (see README "AWS deployment").
-#   docker compose -f compose.prod.yaml up -d --build   (or scripts/aws/deploy.sh)
+# The Deploy workflow builds the images and pushes them to GHCR, tagged with the commit;
+# scripts/aws/deploy.sh pulls them (IMAGE_TAG=<sha>). `up -d --build` still builds them here.
 # CloudFront forwards HTTPS to port 80 here. The web runs on Vercel.
 # AWS credentials come from the instance role (IMDS, hop limit 2), not ~/.aws.
 
 services:
   api:
+    image: ghcr.io/1butenko/kse-notes-api:${IMAGE_TAG:-local}
     build:
       context: ./api
       target: prod
@@ -35,6 +37,7 @@ services:
 
   # Owns OpenRouter and Quarto; runs the AI Note Taker. Internal only.
   worker:
+    image: ghcr.io/1butenko/kse-notes-worker:${IMAGE_TAG:-local}
     build:
       context: ./api
       target: worker-prod

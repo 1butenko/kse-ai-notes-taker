@@ -69,18 +69,21 @@ To run without Docker you also need:
 
    The API reads these from the root `.env` (compose passes it to the container). It refuses to start if `MOODLE_URL` or `MOODLE_TOKEN` is missing. Never commit `.env`.
 
-3. Build and start everything:
+3. Start the api and worker in Docker, then the web on your machine (Node 24+; `cd web && npm install` once):
 
    ```bash
-   make up
+   make up    # api + worker (Docker)
+   make web   # Next.js dev server with Turbopack (or: cd web && npm run dev:local)
    ```
+
+   The web runs outside Docker because Docker Desktop's file sharing makes every page compile slowly on Windows and macOS. `npm run dev:local` takes the sign-in settings from the root `.env` and points the web at the api on `localhost`. `make up-docker` still runs everything in Docker.
 
 4. Open the app:
 
    - Web: http://localhost:3000
    - API: http://localhost:8000 (interactive docs at http://localhost:8000/docs)
 
-Both services mount their source code, so code changes reload automatically. Changes to `.env` only reach a container when it is recreated (`docker compose restart` keeps the old values): `docker compose up -d --force-recreate api worker`. `OPENROUTER_*` is read by the worker. After adding npm packages, rebuild the web container with `docker compose up -d --build -V web`.
+The api and worker mount their source code, so code changes reload automatically. Changes to `.env` only reach a container when it is recreated (`docker compose restart` keeps the old values): `docker compose up -d --force-recreate api worker`. `OPENROUTER_*` is read by the worker. After adding npm packages, restart `make web` (or, for the Docker web, `docker compose --profile web up -d --build -V web`).
 
 ### Sign-in
 
@@ -99,7 +102,7 @@ Setup:
 
 1. Google Cloud Console → **APIs & Services**: set the OAuth consent screen to **External** with the scopes `openid email profile`, and publish it (basic scopes need no verification). Create an **OAuth client ID** (Web application) with the redirect URI `http://localhost:3000/api/auth/callback/google` (plus your deployed web URL's `/api/auth/callback/google`).
 2. In `.env`, set `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_SECRET` and `API_AUTH_SECRET` (each secret: `openssl rand -base64 32`), and `AUTH_ALLOWED_DOMAINS` if KSE accounts use more than `kse.org.ua`.
-3. Create the `users`, `course_members` and `course_events` tables: `make db-init`. Then recreate the containers (`docker compose up -d --force-recreate api worker web`).
+3. Create the `users`, `course_members` and `course_events` tables: `make db-init`. Then recreate the containers (`docker compose up -d --force-recreate api worker`) and restart `make web`.
 4. Courses created before sign-in have no lecturer and are visible only to admins. An admin gives them one from the course's team, or: `cd api && uv run python -m app.manage set-lecturer <course_key> <email>`. Setting up such a course again from the dashboard also makes you its lecturer.
 
 If KSE's Workspace admins block unconfigured third-party apps, sign-in shows "Access blocked": ask them to trust the OAuth client ID.
@@ -300,7 +303,7 @@ The web app runs on Vercel (project `kse-notes`, root directory `web`). The API 
 - **Instance**: `t4g.medium` (Amazon Linux 2023), repository cloned to `/opt/kse-notes`, Elastic IP. The instance role `kse-notes-ec2` grants `rds-db:connect` (Aurora IAM auth), the S3 bucket, and SSM Session Manager; boto3 gets its credentials from the instance metadata (hop limit 2, so containers reach it). There is no SSH; use Session Manager.
 - **HTTPS**: a CloudFront distribution forwards to port 80 on the instance, with caching disabled. The security group admits port 80 only from CloudFront's origin-facing prefix list.
 - **Secrets**: the SSM SecureString parameter `/kse-notes/env`, which `deploy.sh` writes to `/opt/kse-notes/.env` (mode 600) on every deploy. It holds the variables from `.env.example`, plus `ENVIRONMENT=production`, `PUBLIC_API_URL=https://<distribution>.cloudfront.net` and `CORS_ORIGIN_REGEX` for the Vercel domains.
-- **Deploy**: automatic. After CI passes on `main`, the [Deploy workflow](.github/workflows/deploy.yml) runs `deploy.sh <sha>` on the instance over SSM and checks that `/health` reports that commit. To roll back, run the workflow by hand with an older ref. By hand on the instance: `sudo /opt/kse-notes/scripts/aws/deploy.sh [ref]` (default `main`); it checks out the ref and rebuilds the containers. Uploads live in the `uploads` Docker volume and survive deploys and reboots.
+- **Deploy**: automatic. After CI passes on `main`, the [Deploy workflow](.github/workflows/deploy.yml) runs `deploy.sh <sha>` on the instance over SSM and checks that `/health` reports that commit. To roll back, run the workflow by hand with an older ref. By hand on the instance: `sudo /opt/kse-notes/scripts/aws/deploy.sh [ref]` (default `main`); it checks out the ref and restarts the containers on that commit's images from GHCR (`ghcr.io/1butenko/kse-notes-{api,worker}:<sha>`, pushed by the Deploy workflow), building them on the instance only when the registry has none. Uploads live in the `uploads` Docker volume and survive deploys and reboots.
 - **Schema**: after a schema change, run `make db-init` once (or `docker compose -f compose.prod.yaml exec api python -m app.manage init-db` on the instance).
 - **Vercel**: set `API_URL` and `NEXT_PUBLIC_API_URL` to the CloudFront URL (`NEXT_PUBLIC_API_URL` is read at build time, so redeploy after changing it), `API_AUTH_SECRET` (the same value as on the instance), `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_ALLOWED_DOMAINS` and `AUTH_TRUST_HOST=true`. Add `https://<vercel-domain>/api/auth/callback/google` to the OAuth client's redirect URIs.
 

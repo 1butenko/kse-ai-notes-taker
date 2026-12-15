@@ -1,7 +1,15 @@
-.PHONY: up down build logs test lint db-init prompts-push prompts-pull
+.PHONY: up web up-docker down build logs test lint db-init prompts-push prompts-pull
 
+# api + worker in Docker; run the web on the host with `make web` (much faster page compiles).
 up:
-	docker compose up --build
+	docker compose up -d --build
+
+web:
+	cd web && npm run dev:local
+
+# Everything in Docker, the web too (slow on Windows and macOS; see compose.yaml).
+up-docker:
+	docker compose --profile web up --build
 
 down:
 	docker compose down

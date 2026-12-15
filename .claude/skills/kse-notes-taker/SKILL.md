@@ -22,11 +22,11 @@ Dashboard for KSE lecturers: import a course from Moodle, upload syllabus and re
 
 ## Commands
 
-- Start all: `make up`; logs: `make logs`; stop: `make down`
+- Start api + worker (Docker): `make up`; web on the host (Turbopack): `make web` (`cd web && npm run dev:local`); logs: `make logs`; stop: `make down`
+- Everything in Docker, web too (slow on Windows): `make up-docker`
 - API tests: `cd api && uv run pytest`
 - Lint: `make lint` (ruff for api, eslint for web)
-- Web only: `cd web && npm run dev`
-- Add npm packages, then rebuild web: `docker compose up -d --build -V web`
+- Add npm packages: restart `make web` (Docker web: `docker compose --profile web up -d --build -V web`)
 - `.env` changes need recreate: `docker compose up -d --force-recreate api worker`
 - DB tables: `make db-init` (needs AWS credentials, `aws login`)
 - Deploy: merging to `main` deploys the backend to EC2 after CI passes (`.github/workflows/deploy.yml`); roll back by running that workflow with an older `ref`. See `docs/dev/operations.md`.

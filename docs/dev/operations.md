@@ -1,6 +1,6 @@
 # Operations
 
-How to run the project locally, what the environment variables do, how the Docker images are built, how the backend is deployed, and what CI does. Locally everything runs in Docker Compose (`api`, `worker`, `web`). In production the backend (`api` + `worker`) runs on an AWS EC2 host behind CloudFront and the web runs on Vercel.
+How to run the project locally, what the environment variables do, how the Docker images are built, how the backend is deployed, and what CI does. Locally the `api` and `worker` run in Docker Compose and the web runs on the host (the Docker `web` service is optional, behind the `web` profile). In production the backend (`api` + `worker`) runs on an AWS EC2 host behind CloudFront and the web runs on Vercel.
 
 ## Layout
 
@@ -21,17 +21,20 @@ How to run the project locally, what the environment variables do, how the Docke
 
 | Command | What it does |
 |---|---|
-| `make up` | `docker compose up --build`: web on :3000, api on `${API_PORT}` (default 8000, docs at `/docs`), worker internal at `http://worker:8000` |
+| `make up` | `docker compose up -d --build`: api on `${API_PORT}` (default 8000, docs at `/docs`), worker internal at `http://worker:8000` |
+| `make web` | `cd web && npm run dev:local`: the web on :3000 on the host, with Turbopack ([web/scripts/dev.mjs](../../web/scripts/dev.mjs) passes it the sign-in variables from the root `.env` and `API_URL=http://localhost:${API_PORT}`) |
+| `make up-docker` | Everything in Docker, the web too (`docker compose --profile web up --build`; webpack with polling, slow on Windows and macOS) |
 | `make down` / `make logs` | Stop the stack / follow logs |
 | `make test` | `cd api && uv run pytest` |
 | `make lint` | `ruff check` and `ruff format --check` in `api/`, `npm run lint` in `web/` |
 | `make db-init` | `python -m app.manage init-db`: create or update the AI Note Taker tables in Aurora (needs `DB_HOST` and AWS credentials) |
 | `make prompts-push` / `make prompts-pull` | `python -m app.prompts push` / `pull`: sync prompts with Langfuse |
 
-- The api waits for a healthy worker (`/health`), and the web waits for a healthy api.
+- The api waits for a healthy worker (`/health`). The web is in the `web` compose profile, off by default: on Windows and macOS every file it compiles crosses Docker Desktop's file share, which the Next.js local-development guide names as the main cause of slow dev compiles.
 - `api` and `worker` share the `uploads` volume (`UPLOADS_DIR=/data/uploads`) and mount `~/.aws` for Aurora and S3 (`aws login`; set `AWS_PROFILE` for a non-default profile).
 - The API reaches the worker at `WORKER_URL`, the worker reaches the API at `API_URL`. Only the worker calls models (OpenRouter).
-- After adding web packages, rebuild: `docker compose up -d --build -V web`.
+- After adding web packages, restart `make web`; for the Docker web, `docker compose --profile web up -d --build -V web`.
+- `api/Dockerfile` builds the venv once per flavour (`deps`, `deps-dev`) and copies it into the api and worker stages.
 
 ## Environment variables
 
@@ -55,18 +58,19 @@ Compose sets `ENVIRONMENT=local`, `CORS_ORIGINS`, `UPLOADS_DIR`, `WORKER_URL` an
 Every push to `main` whose CI passes is deployed by [deploy.yml](../../.github/workflows/deploy.yml) (GitHub environment `production`):
 
 1. It resolves the commit, then assumes the IAM role in the `production` environment variable `AWS_DEPLOY_ROLE_ARN` through GitHub OIDC (no AWS keys in GitHub). The role trusts only this repo's `production` environment (the OIDC subject `repo:1butenko@193812716/kse-ai-notes-taker@1385542116:environment:Production`: the repo uses GitHub's immutable subjects, and the environment is spelled `Production`; the script reads the prefix from GitHub) and may only run `AWS-RunShellScript` on the instance and read the result. [github-deploy-role.sh](../../scripts/aws/github-deploy-role.sh) creates it.
-2. Over `aws ssm send-command` it checks out the commit in `/opt/kse-notes` and runs `deploy.sh <sha>`, waits (up to 30 minutes), prints the output and fails if the command fails.
-3. It polls `https://<cloudfront>/health` until `commit` equals the deployed SHA.
+2. It builds the `prod` and `worker-prod` images (layers cached in GitHub Actions, `type=gha`) and pushes them to GHCR as `ghcr.io/1butenko/kse-notes-api:<sha>` and `ghcr.io/1butenko/kse-notes-worker:<sha>`. The packages must be public, so the instance pulls them without credentials.
+3. Over `aws ssm send-command` it checks out the commit in `/opt/kse-notes` and runs `deploy.sh <sha>`, waits (up to 30 minutes), prints the output and fails if the command fails.
+4. It polls `https://<cloudfront>/health` until `commit` equals the deployed SHA.
 
 Deploys run one at a time (concurrency group `deploy-production`); a newer one waits instead of cancelling. **Roll back**: Actions → Deploy → Run workflow with an older commit, tag or branch as `ref`. The `production` environment only allows the `main` branch; add required reviewers there to gate deploys.
 
 `deploy.sh` exports `GIT_SHA` (the checked-out commit); `compose.prod.yaml` passes it to the `api`, and `/health` returns it as `commit` (empty locally).
 
-By hand, run `sudo /opt/kse-notes/scripts/aws/deploy.sh [ref]` on the EC2 host (default ref `main`), for example through SSM Session Manager. It fetches, checks out the ref, refreshes `.env` (see below), then runs `docker compose -f compose.prod.yaml up -d --build --remove-orphans` and prunes images. Production containers restart `unless-stopped`, log to json-file (20 MB x 5) and use the instance role for AWS credentials instead of `~/.aws`. CloudFront forwards HTTPS to port 80 of the `api` container.
+By hand, run `sudo /opt/kse-notes/scripts/aws/deploy.sh [ref]` on the EC2 host (default ref `main`), for example through SSM Session Manager. It fetches, checks out the ref, refreshes `.env` (see below), then sets `IMAGE_TAG=<sha>`, pulls the images and runs `docker compose -f compose.prod.yaml up -d --no-build --remove-orphans`. When the registry has no images for the commit (one the workflow never built), it builds them on the instance instead, which takes much longer on the small host. It then prunes images and build cache older than a week. Production containers restart `unless-stopped`, log to json-file (20 MB x 5) and use the instance role for AWS credentials instead of `~/.aws`. CloudFront forwards HTTPS to port 80 of the `api` container.
 
 ## Deployment: secrets
 
-On the AWS instance, `.env` comes from the SSM SecureString parameter `/kse-notes/env` (override the name with `ENV_PARAMETER`). [deploy.sh](../../scripts/aws/deploy.sh) fetches it on every run and replaces `/opt/kse-notes/.env` (mode 600) before `docker compose -f compose.prod.yaml up -d --build`. Change secrets in the parameter, then redeploy; manual edits to `.env` are overwritten.
+On the AWS instance, `.env` comes from the SSM SecureString parameter `/kse-notes/env` (override the name with `ENV_PARAMETER`). [deploy.sh](../../scripts/aws/deploy.sh) fetches it on every run and replaces `/opt/kse-notes/.env` (mode 600) before starting the containers. Change secrets in the parameter, then redeploy; manual edits to `.env` are overwritten.
 
 ## Docker: API image
 
@@ -93,7 +97,7 @@ On the AWS instance, `.env` comes from the SSM SecureString parameter `/kse-note
 
 The `docker` entry ignores minor and major updates of the `python` image, so it stays on 3.12 (see Docker: API image); patch-level updates still come.
 
-`uv` and `npm` allow at most 5 open PRs each. Major updates for them arrive as separate PRs, except `@types/node`: its major updates are ignored so the types stay on Node 24 (the `node:24` runtime in `web/Dockerfile`). After merging a web dependency change, rebuild the web container (`docker compose up -d --build -V web`).
+`uv` and `npm` allow at most 5 open PRs each. Major updates for them arrive as separate PRs, except `@types/node`: its major updates are ignored so the types stay on Node 24 (the `node:24` runtime in `web/Dockerfile`). After merging a web dependency change, run `npm install` in `web/` and restart `make web`.
 
 ## CI: Claude code review
 

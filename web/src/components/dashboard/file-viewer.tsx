@@ -1,14 +1,21 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { DownloadIcon } from "lucide-react";
 
-import { MarkdownPreview } from "@/components/dashboard/markdown-preview";
 import { buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fileName, fileUrl, isPdfPath } from "@/lib/api";
 
-type Viewing = { path: string; page?: number; title?: string; url?: string };
+// Markdown, math and KaTeX's CSS load only when a Markdown reading is opened, not with every
+// course and lecture page that can open files.
+const MarkdownPreview = dynamic(
+  () => import("@/components/dashboard/markdown-preview").then((m) => m.MarkdownPreview),
+  { ssr: false },
+);
+
+type Viewing ={ path: string; page?: number; title?: string; url?: string };
 
 const FileViewerContext = createContext<((viewing: Viewing) => void) | null>(null);
 
