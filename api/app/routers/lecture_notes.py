@@ -57,6 +57,8 @@ class LectureNotesRun(BaseModel):
     edited_by: UUID | None = None
     # The motivation scout's decision on the opening hook (needed, kind, device, reason, ...).
     motivation: dict[str, Any] | None = None
+    # `manual`: the teacher started it; `schedule`: the course's scheduled generation.
+    trigger: str = "manual"
     # The lecture's readings changed since this run read them.
     readings_changed: bool = False
     started_at: datetime
@@ -101,10 +103,58 @@ def get_run(run_id: UUID) -> dict[str, Any] | None:
         ).fetchone()
 
 
-def begin(course: str, title: str, session_id: str, label: str, fingerprint: str):
+def begin(
+    course: str, title: str, session_id: str, label: str, fingerprint: str, trigger: str = "manual"
+):
     with db.transaction() as conn:
         row = ensure_course(conn, course, title, int(course) if course.isdigit() else None)
-        return row, runs.start_run(conn, row["id"], session_id, label, fingerprint)
+        return row, runs.start_run(conn, row["id"], session_id, label, fingerprint, trigger)
+
+
+async def start_notes_run(
+    settings: Settings,
+    worker: WorkerClient,
+    course: str,
+    session_id: str,
+    *,
+    user_id: str | None = None,
+    trigger: str = "manual",
+    actor_id: UUID | None = None,
+) -> dict[str, Any]:
+    """Record a run and have the worker execute it: the route below and the schedule's tick
+    (app/routers/schedule.py) start runs the same way. 409 when the lecture has no readings or
+    a live run; the worker's own errors (429 when it is busy) are recorded on the run."""
+    title, label, files, fingerprint = await asyncio.to_thread(
+        lecture, settings, course, session_id
+    )
+    if not files:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Add readings to this lecture first")
+    with storage_errors():
+        row, run = await asyncio.to_thread(
+            begin, course, title, session_id, label, fingerprint, trigger
+        )
+    if run is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Notes for this lecture are being written")
+    request = LectureNotesRequest(
+        run_id=run["id"],
+        course_id=row["id"],
+        course=course,
+        session_id=session_id,
+        user_id=user_id,
+    )
+    try:
+        await worker.run_lecture_notes(request)
+    except HTTPException as error:
+        # The run never started: record why, so the page shows it instead of spinning.
+        await asyncio.to_thread(
+            runs.finish_run, run["id"], "failed", error=f"Worker: {error.detail}"
+        )
+        raise
+    details = {"run_id": str(run["id"]), "session_id": session_id, "label": label}
+    if trigger != "manual":
+        details["trigger"] = trigger
+    await asyncio.to_thread(team.record, course, actor_id, "notes_generated", details)
+    return with_changes(run, fingerprint)
 
 
 @router.post(
@@ -121,29 +171,7 @@ async def start_lecture_notes(
     principal: CurrentPrincipal,
 ) -> dict[str, Any]:
     """Have the lecture-notes agent write this lecture's visual notes; poll the run."""
-    title, label, files, fingerprint = await asyncio.to_thread(
-        lecture, settings, course, session_id
-    )
-    if not files:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Add readings to this lecture first")
-    with storage_errors():
-        row, run = await asyncio.to_thread(begin, course, title, session_id, label, fingerprint)
-    if run is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Notes for this lecture are being written")
-    request = LectureNotesRequest(
-        run_id=run["id"], course_id=row["id"], course=course, session_id=session_id
-    )
-    try:
-        await worker.run_lecture_notes(request)
-    except HTTPException as error:
-        # The run never started: record why, so the page shows it instead of spinning.
-        await asyncio.to_thread(
-            runs.finish_run, run["id"], "failed", error=f"Worker: {error.detail}"
-        )
-        raise
-    details = {"run_id": str(run["id"]), "session_id": session_id, "label": label}
-    await asyncio.to_thread(team.record, course, actor(principal), "notes_generated", details)
-    return with_changes(run, fingerprint)
+    return await start_notes_run(settings, worker, course, session_id, actor_id=actor(principal))
 
 
 @router.get(

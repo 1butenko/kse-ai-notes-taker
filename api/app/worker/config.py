@@ -40,6 +40,9 @@ class WorkerSettings(BaseSettings):
     lecture_notes_search_model: str = ""
     lecture_notes_max_searches: int = 6
     lecture_notes_max_images: int = 4
+    # Seconds between the clock's calls to the API's POST /schedule/tick (scheduled generation,
+    # app/schedule.py); 0 turns the clock off.
+    schedule_tick_seconds: int = 300
 
 
 @lru_cache
