@@ -92,7 +92,7 @@ On the AWS instance, `.env` comes from the SSM SecureString parameter `/kse-note
 
 The `docker` entry ignores minor and major updates of the `python` image, so it stays on 3.12 (see Docker: API image); patch-level updates still come.
 
-`uv` and `npm` allow at most 5 open PRs each. Major updates for them arrive as separate PRs, except `@types/node`: its major updates are ignored so the types stay on Node 24 (the `node:24` runtime in `web/Dockerfile`). After merging a web dependency change, rebuild the web container (`docker compose up -d --build -V web`).
+`uv` and `npm` allow at most 5 open PRs each. Major updates for them arrive as separate PRs, except `@types/node`: its major updates are ignored so the types stay on Node 24 (`web/package.json` has `@types/node` `^24`; the `dependabot.yml` comment still says `node:24`, but `web/Dockerfile` now builds from `node:26-alpine`). After merging a web dependency change, rebuild the web container (`docker compose up -d --build -V web`).
 
 ## CI: Claude code review
 
