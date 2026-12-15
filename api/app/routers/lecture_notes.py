@@ -171,9 +171,7 @@ async def start_lecture_notes(
     principal: CurrentPrincipal,
 ) -> dict[str, Any]:
     """Have the lecture-notes agent write this lecture's visual notes; poll the run."""
-    return await start_notes_run(
-        settings, worker, course, session_id, actor_id=actor(principal)
-    )
+    return await start_notes_run(settings, worker, course, session_id, actor_id=actor(principal))
 
 
 @router.get(
