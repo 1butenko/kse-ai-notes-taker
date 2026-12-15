@@ -4,10 +4,12 @@
 # - Manual run (workflow_dispatch): deploys any branch, tag or commit, e.g. an older
 #   commit to roll back.
 #
-# GitHub assumes an AWS role through OIDC (no stored AWS keys). The role may only run
-# AWS-RunShellScript on the instance, which runs scripts/aws/deploy.sh <sha>. The job
-# then waits for the command, prints its output, and checks that /health reports the
-# deployed commit. See docs/dev/operations.md.
+# The job builds the api and worker images here (layers cached in GitHub Actions) and pushes
+# them to GHCR as ghcr.io/<owner>/kse-notes-{api,worker}:<sha>, so the small EC2 host only
+# pulls them instead of building. GitHub then assumes an AWS role through OIDC (no stored AWS
+# keys). The role may only run AWS-RunShellScript on the instance, which runs
+# scripts/aws/deploy.sh <sha>. The job waits for the command, prints its output, and checks
+# that /health reports the deployed commit. See docs/dev/operations.md.
 name: Deploy
 
 on:
@@ -30,12 +32,15 @@ concurrency:
 permissions:
   contents: read
   id-token: write
+  packages: write
 
 env:
   AWS_REGION: eu-central-1
   INSTANCE_ID: i-05052dea20cea067b
   APP_DIR: /opt/kse-notes
   HEALTH_URL: https://d3e4a8vcmefkx9.cloudfront.net/health
+  # Must match compose.prod.yaml.
+  IMAGE_PREFIX: ghcr.io/1butenko/kse-notes
 
 jobs:
   deploy:
@@ -58,6 +63,52 @@ jobs:
           sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)
           echo "Deploying $sha ($REF)"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.sha.outputs.sha }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # Both images share the Dockerfile's `base` and `deps` stages; the Quarto stage is
+      # rebuilt only when its version or the base image changes.
+      - name: Build and push the api image
+        uses: docker/build-push-action@v7
+        with:
+          context: api
+          target: prod
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}-api:${{ steps.sha.outputs.sha }}
+          # The source label links the package to this (public) repo.
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.sha.outputs.sha }}
+          cache-from: |
+            type=gha,scope=api
+            type=gha,scope=worker
+          cache-to: type=gha,scope=api,mode=max
+
+      - name: Build and push the worker image
+        uses: docker/build-push-action@v7
+        with:
+          context: api
+          target: worker-prod
+          push: true
+          tags: ${{ env.IMAGE_PREFIX }}-worker:${{ steps.sha.outputs.sha }}
+          # The source label links the package to this (public) repo.
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.sha.outputs.sha }}
+          cache-from: |
+            type=gha,scope=worker
+            type=gha,scope=api
+          cache-to: type=gha,scope=worker,mode=max
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
