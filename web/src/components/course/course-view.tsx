@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeftIcon, CircleAlertIcon } from "lucide-react";
 
+import { CourseSkeleton } from "@/components/course/course-loading";
 import { CoursePage } from "@/components/course/course-page";
 import { FileViewerProvider } from "@/components/dashboard/file-viewer";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, getCourseInfo } from "@/lib/api";
 
 type State =
@@ -44,24 +44,24 @@ export function CourseView({ course }: { course: string }) {
     fetchCourse(course).then(setState);
   };
 
+  const back = (
+    <Link
+      href="/"
+      className="inline-flex items-center gap-1.5 self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+    >
+      <ArrowLeftIcon className="size-4" aria-hidden="true" />
+      Your courses
+    </Link>
+  );
+
   return (
     <FileViewerProvider>
-      <div className="flex flex-col gap-6">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-        >
-          <ArrowLeftIcon className="size-4" aria-hidden="true" />
-          Your courses
-        </Link>
+      {/* On wide screens the page fills the rest of the window and scrolls inside, not as a
+          whole: data-fit-screen caps the body at the window height (see the root layout). */}
+      <div data-fit-screen className="flex flex-col gap-6 lg:min-h-0 lg:flex-1">
+        {state.kind === "error" && back}
 
-        {state.kind === "loading" && (
-          <div className="flex flex-col gap-4">
-            <Skeleton className="h-9 w-72" />
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="mt-6 h-72 w-full" />
-          </div>
-        )}
+        {state.kind === "loading" && <CourseSkeleton back={back} />}
 
         {state.kind === "error" && (
           <Alert variant="destructive">
@@ -81,7 +81,12 @@ export function CourseView({ course }: { course: string }) {
         )}
 
         {state.kind === "ready" && (
-          <CoursePage course={course} name={state.name} onDeleted={() => router.push("/")} />
+          <CoursePage
+            back={back}
+            course={course}
+            name={state.name}
+            onDeleted={() => router.push("/")}
+          />
         )}
       </div>
     </FileViewerProvider>

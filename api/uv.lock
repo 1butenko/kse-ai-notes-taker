@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -62,6 +62,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "boto3", extra = ["crt"] },
+    { name = "cryptography" },
     { name = "deepagents" },
     { name = "fastapi" },
     { name = "fonttools" },
@@ -90,6 +91,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "boto3", extras = ["crt"], specifier = ">=1.43.117" },
+    { name = "cryptography", specifier = ">=50.0.2" },
     { name = "deepagents", specifier = ">=0.7.28" },
     { name = "fastapi", specifier = ">=0.141.1" },
     { name = "fonttools", specifier = ">=4.68.0" },

@@ -54,3 +54,4 @@ All of it lives in [tracing.py](../../api/app/tracing.py); see "Tracing" in [ove
 - Do not trace PDFs: put them in the input only as OpenRouter `file` parts so `without_files` strips them.
 - Do not run two workers on one uploads directory; startup fails on the lock.
 - Runs interrupted by a restart are marked failed at startup.
+- **Schedule clock.** The lifespan starts `schedule_clock`, which calls the API's `POST /schedule/tick` as `worker` every `SCHEDULE_TICK_SECONDS` (300; 0 turns it off; it needs `API_AUTH_SECRET`). The lock keeps it to one worker; a failed tick is only logged. Scheduled runs are ordinary agent runs: OpenRouter's Batch API takes single-turn requests only and no web search, so it cannot run the agent (batching single-call steps is a follow-up).
