@@ -74,7 +74,7 @@ def test_start_records_a_run_and_the_worker_executes_it(
     course_id = uuid4()
     began, executed = {}, []
 
-    def begin(course_key, title, session_id, label, fingerprint):
+    def begin(course_key, title, session_id, label, fingerprint, trigger="manual"):
         began.update(course=course_key, title=title, session=session_id, label=label)
         return {"id": course_id}, run
 

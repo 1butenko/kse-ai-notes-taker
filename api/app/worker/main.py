@@ -53,12 +53,41 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             raise RuntimeError(
                 "Another worker is already serving this uploads directory"
             ) from error
+        clock = None
         try:
             await asyncio.to_thread(fail_interrupted_note_taker_runs)
             await asyncio.to_thread(fail_interrupted_lecture_note_runs)
+            if settings.schedule_tick_seconds > 0 and settings.api_auth_secret:
+                clock = asyncio.create_task(schedule_clock(settings.schedule_tick_seconds))
             yield
         finally:
+            if clock:
+                clock.cancel()
             fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+async def schedule_clock(seconds: int) -> None:
+    """Scheduled generation's clock (app/schedule.py). The lock above keeps it to one worker;
+    the API does the work, so a failed tick is only logged and the next one tries again."""
+    import httpx
+
+    from app.note_taker.project import WorkerAuth
+
+    async with httpx.AsyncClient(
+        base_url=settings.api_url,
+        timeout=httpx.Timeout(600, connect=10),
+        auth=WorkerAuth(settings.api_auth_secret),
+    ) as http:
+        while True:
+            await asyncio.sleep(seconds)
+            try:
+                reply = await http.post("/schedule/tick")
+                if reply.is_error:
+                    print(f"Schedule tick: HTTP {reply.status_code} {reply.text[:200]}")
+                elif any(reply.json().values()):
+                    print(f"Schedule tick: {reply.json()}")
+            except Exception as error:
+                print(f"Schedule tick failed: {error!r}")
 
 
 def fail_interrupted_note_taker_runs() -> None:

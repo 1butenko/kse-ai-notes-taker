@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { NotificationsBell } from "@/components/dashboard/notifications-bell";
 import { UserMenu } from "@/components/dashboard/user-menu";
 import { Badge } from "@/components/ui/badge";
 import { getMe, verifySession } from "@/lib/dal";
@@ -28,7 +29,8 @@ export async function AppHeader() {
           />
           <Badge className="h-8 px-4 text-lg font-medium">Notes</Badge>
         </Link>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-1">
+          <NotificationsBell />
           <UserMenu name={name} email={email} avatarUrl={me?.avatar_url ?? user.image ?? null} />
         </div>
       </div>

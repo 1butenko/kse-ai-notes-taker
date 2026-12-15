@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     open_course_access: bool = False
     # Course members are added by email; only these domains (the web's AUTH_ALLOWED_DOMAINS).
     member_email_domains: list[str] = ["kse.org.ua"]
+    # KSE Hub's MCP server: teachers' timetables for scheduled generation (app/kse_hub.py).
+    kse_hub_url: str = "https://api.kse.today/mcp"
 
     def is_admin(self, email: str | None) -> bool:
         if self.open_course_access:

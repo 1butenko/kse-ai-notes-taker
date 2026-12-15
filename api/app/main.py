@@ -14,6 +14,7 @@ from app.routers import (
     files,
     lecture_notes,
     plans,
+    schedule,
     syllabus,
     team,
     uploads,
@@ -79,6 +80,7 @@ app.include_router(files.router, dependencies=signed_in)
 app.include_router(agent.router, dependencies=own_course)
 app.include_router(lecture_notes.router, dependencies=signed_in)
 app.include_router(team.router, dependencies=signed_in)
+app.include_router(schedule.router, dependencies=signed_in)
 # Published lecture-notes pages are public (an unguessable run id), for the sandboxed iframe.
 app.include_router(lecture_notes.site_router)
 
