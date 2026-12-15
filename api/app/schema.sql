@@ -181,3 +181,101 @@ WHERE NOT EXISTS (
     SELECT 1 FROM course_events e
     WHERE e.course_id = r.course_id AND e.details ->> 'run_id' = r.id::text
 );
+
+-- What started an agent run: the teacher (`manual`) or the course's schedule (`schedule`).
+ALTER TABLE lecture_note_runs ADD COLUMN IF NOT EXISTS trigger text NOT NULL DEFAULT 'manual';
+
+-- Scheduled generation (app/schedule.py): off by default. `after_lecture` writes lecture N+1's
+-- notes when lecture N ends; `weekly` writes next week's lectures on `weekday` at `run_at`.
+-- `daily` writes each lecture the day before it at `run_at`.
+-- Notifications go to `updated_by`, who turned it on (a shared course has no owner).
+CREATE TABLE IF NOT EXISTS course_schedules (
+    course_id              uuid PRIMARY KEY REFERENCES courses (id) ON DELETE CASCADE,
+    enabled                boolean NOT NULL DEFAULT false,
+    mode                   text NOT NULL DEFAULT 'weekly',
+    weekday                smallint NOT NULL DEFAULT 4 CHECK (weekday BETWEEN 0 AND 6),
+    run_at                 time NOT NULL DEFAULT '18:00',
+    timezone               text NOT NULL DEFAULT 'Europe/Kyiv',
+    -- The course's name in the teacher's KSE Hub schedule.
+    hub_course             text,
+    notify                 boolean NOT NULL DEFAULT true,
+    lectures_refreshed_at  timestamptz,
+    lectures_error         text,
+    updated_by             uuid REFERENCES users (id),
+    updated_at             timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE course_schedules DROP CONSTRAINT IF EXISTS course_schedules_mode_check;
+ALTER TABLE course_schedules ADD CONSTRAINT course_schedules_mode_check
+    CHECK (mode IN ('after_lecture', 'weekly', 'daily'));
+
+-- The course's lectures from KSE Hub, in order; `session_id` is the plan lecture it matched.
+CREATE TABLE IF NOT EXISTS course_lectures (
+    course_id  uuid NOT NULL REFERENCES courses (id) ON DELETE CASCADE,
+    starts_at  timestamptz NOT NULL,
+    ends_at    timestamptz NOT NULL,
+    kind       text NOT NULL DEFAULT '',
+    room       text NOT NULL DEFAULT '',
+    session_id text,
+    PRIMARY KEY (course_id, starts_at)
+);
+
+-- One planned generation per lecture.
+CREATE TABLE IF NOT EXISTS scheduled_generations (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    course_id  uuid NOT NULL REFERENCES courses (id) ON DELETE CASCADE,
+    session_id text NOT NULL,
+    due_at     timestamptz NOT NULL,
+    status     text NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'started', 'skipped', 'failed', 'done')),
+    run_id     uuid REFERENCES lecture_note_runs (id) ON DELETE SET NULL,
+    reason     text,
+    attempts   int NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (course_id, session_id)
+);
+
+CREATE INDEX IF NOT EXISTS scheduled_generations_due_idx
+    ON scheduled_generations (due_at) WHERE status = 'pending';
+
+-- In-app notifications (the dashboard's bell).
+CREATE TABLE IF NOT EXISTS notifications (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    course_key text NOT NULL,
+    session_id text,
+    run_id     uuid REFERENCES lecture_note_runs (id) ON DELETE SET NULL,
+    kind       text NOT NULL CHECK (kind IN ('notes_ready', 'notes_failed', 'skipped')),
+    title      text NOT NULL DEFAULT '',
+    detail     text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    read_at    timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, created_at DESC);
+
+-- KSE Hub (api.kse.today/mcp) sign-in: OAuth with PKCE and dynamic client registration; each
+-- teacher connects once. Tokens are encrypted with a key derived from API_AUTH_SECRET.
+CREATE TABLE IF NOT EXISTS hub_clients (
+    redirect_uri text PRIMARY KEY,
+    client_id    text NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS hub_oauth_states (
+    state        text PRIMARY KEY,
+    user_id      uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    verifier     text NOT NULL,
+    redirect_uri text NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS hub_tokens (
+    user_id       uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    -- The registered client the tokens were issued to (hub_clients), needed to refresh them.
+    client_id     text NOT NULL,
+    access_token  text NOT NULL,
+    refresh_token text,
+    expires_at    timestamptz,
+    connected_at  timestamptz NOT NULL DEFAULT now()
+);

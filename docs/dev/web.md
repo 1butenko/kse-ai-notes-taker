@@ -11,7 +11,7 @@ The web app (`web/`) is a Next.js App Router app with TypeScript, Tailwind and s
 | [src/app/api/[...path]/route.ts](../../web/src/app/api/%5B...path%5D/route.ts) | Browser door to the API: forwards `/api/*` with a short-lived token, streaming |
 | [src/lib/api.ts](../../web/src/lib/api.ts) | Typed API client, path helpers, `ApiError` (with `detail`) |
 | [src/app/(dashboard)/](../../web/src/app/(dashboard)/) | Signed-in shell (`layout.tsx`: app bar) |
-| `(dashboard)/(page)/` | Pages in the centred column: `/`, `/courses/[course]`, `/lectures/[course]/[session]`, `/account` |
+| `(dashboard)/(page)/` | Pages in the centred column: `/`, `/courses/[course]`, `/lectures/[course]/[session]`, `/account`, `/hub/callback` (KSE Hub returns here after the teacher connects) |
 | `(dashboard)/lectures/[course]/[session]/visual/[[...run]]` | Full-width notes viewer |
 | `(dashboard)/lectures/[course]/[session]/edit` | Full-width notes editor |
 | `(dashboard)/dev/notes` | Development only: viewer with fake data (`public/dev/sample-notes.html`) |
@@ -29,6 +29,8 @@ The web app (`web/`) is a Next.js App Router app with TypeScript, Tailwind and s
 - **Progress trace.** `AgentTrace` takes a `TracedRun` (`status`, `step`, `todos`, `actions`, `started_at`, `finished_at`). Each `AgentAction.todo` names the todo in progress when it started; the trace shows the action under that step. Actions without a `todo` (before the plan, or runs saved before this field) show outside any step.
 - **Editor.** `/edit` loads `NotesEditorLoader`, which opens the newest published version with `getLectureNotesSource`. The body is parsed to Plate nodes by `parseQmd` and written back by `serializeQmd`. Anything the parser can't place is kept verbatim in a `qraw` node, so a save never drops text.
 - **Save.** `saveLectureNotesEdit` posts `{body, assets}`. A 422 `ApiError` carries `NoteIssue[]` (`line`, `message`). On 202 the page goes to the viewer, which polls the new run. An unsaved edit is kept in `localStorage` (`editor/draft.ts`).
+- **Scheduled notes.** `course/schedule-panel.tsx` is a small block in the course page's right column, under the materials panel: a `Switch`, a one-line summary (mode, next generation, Hub not connected) and **Open schedule**. Everything else is in a `Drawer` from the bottom (`swipeDirection="down"`, content in a centred `max-w-md` column) with a swipe handle (`showSwipeHandle`), which opens when the schedule is turned on: the "Course in KSE Hub" `Select`, warnings, a `Card` laid out like shadcn's "Calendar with presets" (a read-only `Calendar` marking Hub lecture days and planned generation days, `Tabs` in the footer: **After each lecture**, or **Scheduled** with a `Combobox` of Weekly / Daily, then a weekday `Select` and time, or a time), **Continue with Google** (the KSE Hub sign-in) until Hub is connected, the upcoming generations with status badges, the notify `Checkbox` and Refresh. Each change saves with `saveSchedule`. Connecting KSE Hub stores the course path in `sessionStorage` (`hub-return`) and `hub-callback.tsx` returns there.
+- **Notifications.** `dashboard/notifications-bell.tsx` in the app bar polls `getNotifications` every minute, toasts new ones, and marks them read when the popover closes.
 - **Editor files** (`components/lecture-notes/editor/`):
 
 | File | Holds |
@@ -46,12 +48,13 @@ The web app (`web/`) is a Next.js App Router app with TypeScript, Tailwind and s
 ## Interfaces
 
 - Scripts: `npm run dev | build | lint | test` (vitest, `src/**/*.test.ts`), `npm run test:e2e:notes` (`e2e/notes/stack.mjs`).
-- In Docker the dev server runs with `--webpack` and `WATCHPACK_POLLING=true` (see `compose.yaml`) so file edits on a Windows host are seen.
+- Local dev runs on the host: `npm run dev:local` ([scripts/dev.mjs](../../web/scripts/dev.mjs)) starts `next dev` (Turbopack) with the sign-in variables from the root `.env`, `API_URL=http://localhost:${API_PORT}` and `AUTH_URL=http://localhost:3000`. The optional Docker web (`docker compose --profile web up`) runs with `--webpack` and `WATCHPACK_POLLING=true` so edits on a Windows host are seen, and is much slower.
+- `MarkdownPreview` (react-markdown, KaTeX) is loaded with `next/dynamic` in `file-viewer.tsx`, only when a Markdown reading is opened.
 - Editor libraries: Plate (`@platejs/*`), `@viz-js/viz`, KaTeX.
 
 ## Conventions and gotchas
 
 - Build UI from shadcn components; style with theme tokens (see `CLAUDE.md`).
 - The published page's look lives in `api/app/note_taker/lecture_notes/templates/lecture-notes.css`. When it changes, update `notes-editor.css` to match.
-- After adding npm packages, rebuild the container: `docker compose up -d --build -V web`.
+- After adding npm packages, restart `npm run dev:local`; for the Docker web, rebuild it: `docker compose --profile web up -d --build -V web`.
 - The `(page)` route group exists so the notes viewer and editor can fill the whole width; put a normal page under `(page)`.

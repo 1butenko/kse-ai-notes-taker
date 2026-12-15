@@ -14,6 +14,11 @@ The AI Note Taker's data is in Aurora PostgreSQL (IAM authentication, no passwor
 | `users` | Teachers: `google_sub`, `email`, names, `avatar_url`, `last_login_at` |
 | `course_members` | Who may work on a course: `course_id`, `email` (lowercase), `role` (`lecturer` or `ta`), `added_by`, `added_at`. By email, so a TA can be added before signing in. A partial unique index allows one lecturer per course |
 | `course_events` | The activity log: `course_id`, `actor_id` (null: worker, or before the log), `kind` (`team.EventKind`), `details` jsonb, `created_at` |
+| `course_schedules` | Scheduled generation per course (off by default): `enabled`, `mode` (`after_lecture`/`weekly`/`daily`), `weekday` (0 = Mon), `run_at`, `timezone`, `hub_course`, `notify`, `updated_by` (who turned it on; gets the notifications), `lectures_refreshed_at`, `lectures_error` |
+| `course_lectures` | The course's lectures read from KSE Hub, `session_id` the plan lecture each was paired with (in order) |
+| `scheduled_generations` | One planned generation per lecture: `due_at`, `status` (`pending`, `started`, `skipped`, `failed`, `done`), `run_id`, `reason`, `attempts` |
+| `notifications` | In-app notifications: `user_id`, `course_key`, `session_id`, `run_id`, `kind` (`notes_ready`, `notes_failed`, `skipped`), `title`, `detail`, `read_at` |
+| `hub_clients`, `hub_oauth_states`, `hub_tokens` | KSE Hub OAuth: the registered client per redirect URI, pending sign-ins (15 min), and each teacher's tokens (encrypted with a key derived from `API_AUTH_SECRET`) |
 
 `make db-init` fills the new tables once: each `owner_id` becomes the course's lecturer (courses that already have members are skipped), and earlier `sync_runs` and `lecture_note_runs` become `moodle_synced` / `notes_generated` events with no actor. Start over deletes the course's members (`team.clear_members`); its events stay.
 
@@ -27,6 +32,7 @@ The AI Note Taker's data is in Aurora PostgreSQL (IAM authentication, no passwor
 - `kind`: `agent` (written by the model, the default) or `edit` (a teacher's save, rendered without the model).
 - `edited_from`: the run an `edit` started from (`ON DELETE SET NULL`). `edited_by`: the `users` row who saved it.
 - `motivation` (jsonb, nullable): the motivation scout's decision on the note's opening hook: `needed`, `kind`, `device`, `reason`, `candidates`, `sources`. It is null for edits and for older runs. Run `make db-init` to add the column.
+- `trigger`: `manual` (the teacher) or `schedule` (scheduled generation).
 - A lecture's current notes are its newest `succeeded` run, found by `course_id`, `session_id` and `started_at`. Older runs stay as earlier versions.
 
 ## S3 keys

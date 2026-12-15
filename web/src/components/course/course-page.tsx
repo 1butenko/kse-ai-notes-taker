@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CircleAlertIcon,
   EllipsisIcon,
@@ -13,8 +13,15 @@ import { toast } from "sonner";
 
 import { AgentConsole } from "@/components/course/agent-console";
 import { AgentReport, useAgentCourse } from "@/components/course/agent-materials";
+import {
+  courseGrid,
+  LOADING_FADE,
+  MaterialsSkeleton,
+  NotesLoading,
+} from "@/components/course/course-loading";
 import { LectureList } from "@/components/course/lecture-list";
 import { MaterialsPanel } from "@/components/course/materials-panel";
+import { SchedulePanel } from "@/components/course/schedule-panel";
 import { SetupReview } from "@/components/course/setup-review";
 import { RoleBadge, TeamPanel, useTeam } from "@/components/course/team-panel";
 import { SyllabusUpload } from "@/components/dashboard/syllabus-upload";
@@ -37,6 +44,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
@@ -61,6 +69,8 @@ import {
 const TRANSCRIBABLE = /\.(pdf|docx)$/i;
 
 type CoursePageProps = {
+  /** The link back to the course list, shown above the title. */
+  back: ReactNode;
   course: string;
   name: string;
   onDeleted: () => void;
@@ -73,7 +83,6 @@ function errorMessage(err: unknown) {
 function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
 }
-
 
 /** Reads the syllabus into lectures and makes it the course plan. */
 async function readSyllabus(course: string, path: string, force: boolean) {
@@ -101,7 +110,7 @@ function SetupProgress({ title, detail }: { title: string; detail: string }) {
   );
 }
 
-export function CoursePage({ course, name, onDeleted }: CoursePageProps) {
+export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
   const courseId = /^\d+$/.test(course) ? Number(course) : undefined;
   const [developerMode, setDeveloperMode] = useDeveloperMode();
   const [files, setFiles] = useState<CourseFiles | null>(null);
@@ -123,6 +132,7 @@ export function CoursePage({ course, name, onDeleted }: CoursePageProps) {
   const myRole = team.state.kind === "ready" ? team.state.team.my_role : undefined;
   // Only the lecturer and admins start a course over (TAs get a 403).
   const canStartOver = myRole !== undefined && myRole !== "ta";
+  const [tab, setTab] = useState<"course" | "team">("course");
   const agent = useAgentCourse(course, courseId !== undefined);
   // A course the AI Note Taker sets up: it reads the syllabus and prepares the lectures.
   const agentRun = agent.data?.latest_run ?? undefined;
@@ -250,7 +260,7 @@ export function CoursePage({ course, name, onDeleted }: CoursePageProps) {
       setNewSyllabus([]);
       setReplacing("closed");
       setForceReview(true);
-        forgetReadingsApproval();
+      forgetReadingsApproval();
       reloadFiles();
       await read(saved.path, true);
     } catch (err) {
@@ -287,190 +297,201 @@ export function CoursePage({ course, name, onDeleted }: CoursePageProps) {
   const hasMaterials = Boolean(plan?.sessions.some((s) => s.files.length > 0));
   const lectures = plan?.transcript?.sessions.length ?? 0;
 
+  const showMaterials = tab === "course" && phase === "ready" && plan && files;
+  const loading = tab === "course" && phase === "loading" && !loadError;
+
   return (
-    <div className="flex flex-col gap-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-3xl">{name}</h1>
-            {myRole && <RoleBadge role={myRole} />}
-          </div>
-          <p className="text-muted-foreground">
-            {agentSetup
-              ? "Setting up with the AI Note Taker"
-              : phase === "ready"
-              ? plural(lectures, "lecture", "lectures")
-              : phase === "review"
-                ? "Setting up: check the lectures"
-                : "Setting up"}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button variant="outline" size="icon-lg" aria-label="Course menu" />}
-            >
-              <EllipsisIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-56">
-              <DropdownMenuItem
-                closeOnClick={false}
-                onClick={() => setDeveloperMode(!developerMode)}
-              >
-                Developer mode
-                <Switch
-                  size="sm"
-                  checked={developerMode}
-                  tabIndex={-1}
-                  aria-label="Developer mode"
-                  className="pointer-events-none ml-auto"
-                />
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={!syllabusPath || reading} onClick={reread}>
-                <RefreshCwIcon />
-                Read the syllabus again
-              </DropdownMenuItem>
-              <DropdownMenuItem disabled={reading} onClick={() => setReplacing("open")}>
-                <UploadIcon />
-                Replace the syllabus file
-              </DropdownMenuItem>
-              {canStartOver && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onClick={() => setDeleting("open")}>
-                    <Trash2Icon />
-                    Start over
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </header>
-
-      <Tabs defaultValue="course" className="gap-6">
-        <TabsList>
-          <TabsTrigger value="course">Course</TabsTrigger>
-          <TabsTrigger value="team">Team</TabsTrigger>
-        </TabsList>
-        {/* Kept mounted: the setup review and uploads keep their state across tabs. */}
-        <TabsContent value="course" keepMounted className="flex flex-col gap-8 text-base">
-
-          {loadError && (
-            <Alert variant="destructive">
-              <CircleAlertIcon />
-              <AlertTitle>Couldn&apos;t load the course</AlertTitle>
-              <AlertDescription className="flex flex-col items-start gap-2">
-                {loadError}
-                <Button size="sm" variant="outline" onClick={load}>
-                  Try again
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {phase === "loading" && !loadError && (
-            // Shown only when loading takes a moment, so a fresh course goes straight to the
-            // agent's console without a flash of placeholders.
-            <div className="flex flex-col gap-3 animate-in fade-in duration-500 delay-300 fill-mode-backwards">
-              {Array.from({ length: 6 }, (_, index) => (
-                <Skeleton key={index} className="h-14 w-full" />
-              ))}
-            </div>
-          )}
-
-          {agentSetup && agentRun && (
-            <AgentConsole
-              run={agentRun}
-              onRetry={retryAgent}
-              retrying={retrying}
-              incomplete={phase === "syllabus" || phase === "reading"}
-            />
-          )}
-
-          {!agentSetup && phase === "syllabus" && (
-            <section className="flex max-w-xl flex-col gap-4">
-              <p className="text-muted-foreground">
-                This course has no syllabus yet. Add it, and it is read into lectures.
-              </p>
-              <SyllabusUpload
-                files={newSyllabus}
-                onFilesChange={setNewSyllabus}
-                moodleFiles={[]}
-                onRemoveMoodleFile={() => {}}
-                savedFiles={[]}
-              />
-              <div>
-                <Button disabled={newSyllabus.length === 0 || replacing === "saving"} onClick={saveFirstSyllabus}>
-                  {replacing === "saving" ? "Saving…" : "Save and read it"}
-                </Button>
+    // On wide screens the page fits the window: the title stays put, the notes below it scroll
+    // and the materials panel scrolls on its own. The row is capped so content can't stretch it.
+    <div className={courseGrid(Boolean(showMaterials) || loading)}>
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(value as "course" | "team")}
+        className="min-w-0 gap-0 lg:min-h-0"
+      >
+        <div className="flex flex-col gap-6 pb-6 lg:pr-4">
+          {back}
+          <header className="flex items-start justify-between gap-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-3xl">{name}</h1>
+                {myRole && <RoleBadge role={myRole} />}
               </div>
-            </section>
-          )}
+              {loading ? (
+                <Skeleton className={`h-6 w-24 ${LOADING_FADE}`} />
+              ) : (
+                <p className="text-muted-foreground">
+                  {agentSetup
+                    ? "Setting up with the AI Note Taker"
+                    : phase === "ready"
+                      ? plural(lectures, "lecture", "lectures")
+                      : phase === "review"
+                        ? "Setting up: check the lectures"
+                        : "Setting up"}
+                </p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={<Button variant="outline" size="icon-lg" aria-label="Course menu" />}
+                >
+                  <EllipsisIcon />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-56">
+                  <DropdownMenuItem
+                    closeOnClick={false}
+                    onClick={() => setDeveloperMode(!developerMode)}
+                  >
+                    Developer mode
+                    <Switch
+                      size="sm"
+                      checked={developerMode}
+                      tabIndex={-1}
+                      aria-label="Developer mode"
+                      className="pointer-events-none ml-auto"
+                    />
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem disabled={!syllabusPath || reading} onClick={reread}>
+                    <RefreshCwIcon />
+                    Read the syllabus again
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={reading} onClick={() => setReplacing("open")}>
+                    <UploadIcon />
+                    Replace the syllabus file
+                  </DropdownMenuItem>
+                  {canStartOver && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem variant="destructive" onClick={() => setDeleting("open")}>
+                        <Trash2Icon />
+                        Start over
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </header>
+          <TabsList>
+            <TabsTrigger value="course">Course</TabsTrigger>
+            <TabsTrigger value="team">Team</TabsTrigger>
+          </TabsList>
+        </div>
 
-          {!agentSetup &&
-            (phase === "reading" || (phase === "review" && (reading || readError))) &&
-            (readError ? (
+        {/* A soft shadow under the title once the notes scroll beneath it. */}
+        <ScrollArea className="before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-10 before:h-3 before:bg-gradient-to-b before:from-foreground/10 before:to-transparent before:opacity-0 before:transition-opacity before:duration-300 data-[overflow-y-start]:before:opacity-100 lg:min-h-0 lg:flex-1">
+          {/* Kept mounted: the setup review and uploads keep their state across tabs. */}
+          <TabsContent value="course" keepMounted className="flex flex-col gap-8 text-base lg:pr-4">
+            {loadError && (
               <Alert variant="destructive">
                 <CircleAlertIcon />
-                <AlertTitle>Couldn&apos;t read the syllabus</AlertTitle>
+                <AlertTitle>Couldn&apos;t load the course</AlertTitle>
                 <AlertDescription className="flex flex-col items-start gap-2">
-                  {readError}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      phase === "reading"
-                        ? setReadError(null)
-                        : syllabusPath && read(syllabusPath, true)
-                    }
-                  >
+                  {loadError}
+                  <Button size="sm" variant="outline" onClick={load}>
                     Try again
                   </Button>
                 </AlertDescription>
               </Alert>
-            ) : (
-              <SetupProgress
-                title="Reading the syllabus…"
-                detail="Finding its lectures, topics and readings. This usually takes up to a minute."
+            )}
+
+            {phase === "loading" && !loadError && <NotesLoading />}
+
+            {agentSetup && agentRun && (
+              <AgentConsole
+                run={agentRun}
+                onRetry={retryAgent}
+                retrying={retrying}
+                incomplete={phase === "syllabus" || phase === "reading"}
               />
-            ))}
+            )}
 
-          {!agentSetup &&
-            phase === "review" &&
-            !reading &&
-            !readError &&
-            plan?.transcript &&
-            syllabusPath && (
-            <SetupReview
-              // A fresh transcript starts a fresh review.
-              key={plan.transcript.created_at}
-              course={course}
-              transcript={plan.transcript}
-              syllabusPath={syllabusPath}
-              onPlan={setPlan}
-              onApproved={() => {
-                setForceReview(false);
-                setApprovedHere(true);
-                forgetReadingsApproval();
-              }}
-            />
-          )}
+            {!agentSetup && phase === "syllabus" && (
+              <section className="flex max-w-xl flex-col gap-4">
+                <p className="text-muted-foreground">
+                  This course has no syllabus yet. Add it, and it is read into lectures.
+                </p>
+                <SyllabusUpload
+                  files={newSyllabus}
+                  onFilesChange={setNewSyllabus}
+                  moodleFiles={[]}
+                  onRemoveMoodleFile={() => {}}
+                  savedFiles={[]}
+                />
+                <div>
+                  <Button
+                    disabled={newSyllabus.length === 0 || replacing === "saving"}
+                    onClick={saveFirstSyllabus}
+                  >
+                    {replacing === "saving" ? "Saving…" : "Save and read it"}
+                  </Button>
+                </div>
+              </section>
+            )}
 
-          {phase === "ready" && plan && files && (
-            <>
-              {!hasMaterials && (
-                <Alert>
-                  <InfoIcon />
-                  <AlertTitle>No lecture has readings yet</AlertTitle>
-                  <AlertDescription>
-                    Add the books the syllabus cites, or drop a file on a lecture&apos;s page, to
-                    write its notes.
+            {!agentSetup &&
+              (phase === "reading" || (phase === "review" && (reading || readError))) &&
+              (readError ? (
+                <Alert variant="destructive">
+                  <CircleAlertIcon />
+                  <AlertTitle>Couldn&apos;t read the syllabus</AlertTitle>
+                  <AlertDescription className="flex flex-col items-start gap-2">
+                    {readError}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        phase === "reading"
+                          ? setReadError(null)
+                          : syllabusPath && read(syllabusPath, true)
+                      }
+                    >
+                      Try again
+                    </Button>
                   </AlertDescription>
                 </Alert>
+              ) : (
+                <SetupProgress
+                  title="Reading the syllabus…"
+                  detail="Finding its lectures, topics and readings. This usually takes up to a minute."
+                />
+              ))}
+
+            {!agentSetup &&
+              phase === "review" &&
+              !reading &&
+              !readError &&
+              plan?.transcript &&
+              syllabusPath && (
+                <SetupReview
+                  // A fresh transcript starts a fresh review.
+                  key={plan.transcript.created_at}
+                  course={course}
+                  transcript={plan.transcript}
+                  syllabusPath={syllabusPath}
+                  onPlan={setPlan}
+                  onApproved={() => {
+                    setForceReview(false);
+                    setApprovedHere(true);
+                    forgetReadingsApproval();
+                  }}
+                />
               )}
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+
+            {phase === "ready" && plan && files && (
+              <>
+                {!hasMaterials && (
+                  <Alert>
+                    <InfoIcon />
+                    <AlertTitle>No lecture has readings yet</AlertTitle>
+                    <AlertDescription>
+                      Add the books the syllabus cites, or drop a file on a lecture&apos;s page, to
+                      write its notes.
+                    </AlertDescription>
+                  </Alert>
+                )}
                 <section aria-labelledby="notes-title" className="flex min-w-0 flex-col gap-3">
                   <div className="flex flex-col gap-1">
                     <h2 id="notes-title" className="text-xl">
@@ -479,82 +500,101 @@ export function CoursePage({ course, name, onDeleted }: CoursePageProps) {
                   </div>
                   <LectureList plan={plan} notes={notes} />
                 </section>
-                <MaterialsPanel
-                  plan={plan}
-                  courseId={courseId}
-                  syllabusFiles={files.syllabus}
-                  readingFiles={files.reading}
-                  onPlan={setPlan}
-                  onUploaded={reloadFiles}
-                />
-              </div>
-            </>
-          )}
+              </>
+            )}
 
-          {developerMode && phase !== "loading" && !agentSetup && (
-            <AgentReport agent={agent} />
-          )}
-        </TabsContent>
-        <TabsContent value="team" className="text-base">
-          <TeamPanel course={course} state={team.state} onTeam={team.set} onRetry={team.reload} />
-        </TabsContent>
+            {developerMode && phase !== "loading" && !agentSetup && <AgentReport agent={agent} />}
+
+            <Dialog
+              open={replacing !== "closed" && phase !== "syllabus"}
+              onOpenChange={(open) =>
+                replacing !== "saving" && setReplacing(open ? "open" : "closed")
+              }
+            >
+              <DialogContent className="sm:max-w-lg">
+                <DialogHeader>
+                  <DialogTitle>Replace the syllabus file</DialogTitle>
+                  <DialogDescription>
+                    The new file is read into lectures for you to check again. Your edits to the
+                    current lectures are lost; readings attached to lectures that no longer exist
+                    move to Unassigned.
+                  </DialogDescription>
+                </DialogHeader>
+                <SyllabusUpload
+                  files={newSyllabus}
+                  onFilesChange={setNewSyllabus}
+                  moodleFiles={[]}
+                  onRemoveMoodleFile={() => {}}
+                  savedFiles={[]}
+                />
+                <DialogFooter>
+                  <DialogClose render={<Button type="button" variant="outline" />}>
+                    Cancel
+                  </DialogClose>
+                  <Button
+                    disabled={newSyllabus.length === 0 || replacing === "saving"}
+                    onClick={replaceSyllabus}
+                  >
+                    {replacing === "saving" ? "Replacing…" : "Replace and read"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
+            <Dialog
+              open={deleting !== "closed"}
+              onOpenChange={(open) =>
+                deleting !== "deleting" && setDeleting(open ? "open" : "closed")
+              }
+            >
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Start over?</DialogTitle>
+                  <DialogDescription>
+                    {name} leaves the app with its syllabus, readings and lectures, and everyone on
+                    its team loses access. The files move to the server&apos;s trash folder, where
+                    an administrator can restore them.
+                  </DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <DialogClose render={<Button type="button" variant="outline" />}>
+                    Cancel
+                  </DialogClose>
+                  <Button
+                    variant="destructive"
+                    disabled={deleting === "deleting"}
+                    onClick={startOver}
+                  >
+                    <Trash2Icon />
+                    {deleting === "deleting" ? "Deleting…" : "Delete the course"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </TabsContent>
+          <TabsContent value="team" className="text-base lg:pr-4">
+            <TeamPanel course={course} state={team.state} onTeam={team.set} onRetry={team.reload} />
+          </TabsContent>
+        </ScrollArea>
       </Tabs>
 
-      <Dialog
-        open={replacing !== "closed" && phase !== "syllabus"}
-        onOpenChange={(open) => replacing !== "saving" && setReplacing(open ? "open" : "closed")}
-      >
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Replace the syllabus file</DialogTitle>
-            <DialogDescription>
-              The new file is read into lectures for you to check again. Your edits to the current
-              lectures are lost; readings attached to lectures that no longer exist move to
-              Unassigned.
-            </DialogDescription>
-          </DialogHeader>
-          <SyllabusUpload
-            files={newSyllabus}
-            onFilesChange={setNewSyllabus}
-            moodleFiles={[]}
-            onRemoveMoodleFile={() => {}}
-            savedFiles={[]}
+      {loading && <MaterialsSkeleton />}
+
+      {showMaterials && (
+        // The right column: the materials, then scheduled notes as a block of its own. On wide
+        // screens it is as tall as its blocks, up to the window; past that each block scrolls inside.
+        <div className="flex min-w-0 flex-col gap-4 lg:max-h-full lg:min-h-0 lg:self-start">
+          <MaterialsPanel
+            plan={plan}
+            courseId={courseId}
+            syllabusFiles={files.syllabus}
+            readingFiles={files.reading}
+            onPlan={setPlan}
+            onUploaded={reloadFiles}
           />
-          <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-            <Button
-              disabled={newSyllabus.length === 0 || replacing === "saving"}
-              onClick={replaceSyllabus}
-            >
-              {replacing === "saving" ? "Replacing…" : "Replace and read"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={deleting !== "closed"}
-        onOpenChange={(open) => deleting !== "deleting" && setDeleting(open ? "open" : "closed")}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Start over?</DialogTitle>
-            <DialogDescription>
-              {name} leaves the app with its syllabus, readings and lectures, and everyone on its
-              team loses access. The files move to the server&apos;s trash folder, where an
-              administrator can restore them.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-            <Button variant="destructive" disabled={deleting === "deleting"} onClick={startOver}>
-              <Trash2Icon />
-              {deleting === "deleting" ? "Deleting…" : "Delete the course"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
+          <SchedulePanel plan={plan} />
+        </div>
+      )}
     </div>
   );
 }
