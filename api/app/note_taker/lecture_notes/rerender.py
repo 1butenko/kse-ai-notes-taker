@@ -98,7 +98,8 @@ def render_and_publish(
     )
     bundle.lecturer = team.lecturer_name(course)
     bundle.web_url = settings.public_web_url
-    if front_references(front) != bundle.references():
+    # Older versions carry the readings' raw titles; the same readings still match.
+    if front_references(front) not in (bundle.references(), bundle.references(clean=False)):
         raise ValueError(
             "The lecture's readings changed since this version, so its citations would point at "
             "other readings. Write the notes again instead."

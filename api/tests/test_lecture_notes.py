@@ -1606,6 +1606,14 @@ def test_sources_link_to_the_course_file_only_when_the_app_can_open_it() -> None
     assert front_references(front) == bundle.references()
     assert "/api/files?path=" in front_matter(bundle)
 
+    # A version published before clean titles carries the file names; the re-render accepts it
+    old = "references: " + json.dumps(
+        [{"id": "r1", "type": "document", "title": "Book.pdf: Ch. 2"}]
+        + [{"id": r.key, "type": "document", "title": r.title} for r in (handout, hidden)]
+    )
+    assert front_references(old) != bundle.references()
+    assert front_references(old) == bundle.references(clean=False)
+
 
 def test_test_yourself_heading_class_is_allowed() -> None:
     body = (

@@ -86,16 +86,15 @@ class LectureBundle:
     def subtitle(self) -> str:
         return " · ".join(part for part in (self.label, self.date or "") if part)
 
-    def references(self) -> list[dict]:
-        """CSL items for Quarto, so the notes can cite `[@r1, p. 34]`."""
-        return [
-            {
-                "id": r.key,
-                "type": "document",
-                "title": f"{clean_title(r.title)}: {r.label}" if r.label else clean_title(r.title),
-            }
-            for r in self.readings
-        ]
+    def references(self, clean: bool = True) -> list[dict]:
+        """CSL items for Quarto, so the notes can cite `[@r1, p. 34]`. `clean=False` gives the
+        raw titles (file names) that versions published before `clean_title` carry."""
+
+        def title(r: Reading) -> str:
+            name = clean_title(r.title) if clean else r.title
+            return f"{name}: {r.label}" if r.label else name
+
+        return [{"id": r.key, "type": "document", "title": title(r)} for r in self.readings]
 
     def bibliography(self) -> list[dict]:
         """`references()` with each reading's link, for the page's sources list: the course file
