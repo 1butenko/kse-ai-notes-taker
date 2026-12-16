@@ -178,7 +178,7 @@ def front_matter(bundle: LectureBundle) -> str:
             "    html-math-method: mathjax",
             "    reference-location: margin",
             "    citation-location: document",
-            # Only the number in the text: a source's title shows in the list at the end, nowhere else
+            # Only the number in the text: a source's title shows in the list at the end
             "    citations-hover: false",
             "    embed-resources: false",
             "    anchor-sections: true",
