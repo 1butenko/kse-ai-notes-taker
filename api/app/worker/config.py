@@ -10,6 +10,9 @@ class WorkerSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=("../.env", ".env"), extra="ignore")
 
     public_api_url: PublicAPIURL = "http://localhost:8000"
+    # The web app's address, for links to course files in lecture notes' sources (opened in the
+    # app's file viewer, so only course members can read them). Empty: sources are plain text.
+    public_web_url: str = ""
     environment: str = "local"
     uploads_dir: Path = Path("uploads")
     openrouter_url: str = "https://openrouter.ai/api/v1"

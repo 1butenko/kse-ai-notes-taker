@@ -25,6 +25,9 @@ import {
   WorkflowIcon,
   FolderKanbanIcon,
   ChartSplineIcon,
+  ListChecksIcon,
+  ClipboardCheckIcon,
+  SquarePenIcon,
 } from "lucide-react";
 
 import { emptyAttrs } from "@/lib/qmd/attrs";
@@ -35,6 +38,7 @@ import {
   QDETAILS,
   QDIV,
   QFIGURE,
+  QINLINE,
   QTAB,
 } from "@/lib/qmd/nodes";
 
@@ -48,6 +52,39 @@ const div = (attrs: Partial<ReturnType<typeof emptyAttrs>>, children = [p()]): B
   children,
 });
 const shortId = () => Math.random().toString(36).slice(2, 7);
+const choice = (children: Block[]): Block => ({
+  type: "p",
+  indent: 1,
+  listStyleType: "disc",
+  children,
+});
+// A quiz question as the converter reads it back: the question, a list of choices with the right
+// one wrapped in `[...]{.correct}`, and its explanation (worked-examples-and-self-check skill).
+const quizQuestion = (): Block =>
+  div({ classes: ["question"] }, [
+    p("Question?"),
+    choice([
+      { text: "" },
+      { type: QINLINE, kind: "span", source: "[The right answer]{.correct}", children: empty() },
+      { text: "" },
+    ]),
+    choice([{ text: "A wrong answer" }]),
+    choice([{ text: "Another wrong answer" }]),
+    div({ classes: ["explanation"] }, [p("Why the right answer is right.")]),
+  ]);
+
+// A step card: `N. **Title.** why` in a numbered list (`.steps`); the formula goes under it.
+const step = (title: string, why: string): Block => ({
+  type: "p",
+  indent: 1,
+  listStyleType: "decimal",
+  children: [{ text: title, bold: true }, { text: ` ${why}` }],
+});
+const steps = (): Block =>
+  div({ classes: ["steps"] }, [
+    step("First step.", "What to do and why."),
+    step("Second step.", "What to do and why."),
+  ]);
 
 const CELL_SAMPLES: Record<CellKind, string> = {
   dot: "digraph {\n  rankdir=LR\n  A -> B\n}",
@@ -128,6 +165,46 @@ export const INSERT_ITEMS: InsertItem[] = [
     icon: LightbulbIcon,
     make: () =>
       div({ classes: ["callout-note", "learning-goals"], kv: [["title", "What you will learn"]] }, [
+        { ...p(), indent: 1, listStyleType: "disc" },
+      ]),
+  },
+  {
+    key: "quiz",
+    label: "Quiz",
+    group: "Callouts",
+    icon: ListChecksIcon,
+    keywords: "test check yourself questions multiple choice questionnaire",
+    make: () => div({ classes: ["quiz"] }, [quizQuestion()]),
+  },
+  {
+    key: "steps",
+    label: "Steps",
+    group: "Callouts",
+    icon: ListOrderedIcon,
+    keywords: "worked example derivation step cards timeline",
+    make: () => steps(),
+  },
+  {
+    key: "try-it",
+    label: "Try it",
+    group: "Callouts",
+    icon: SquarePenIcon,
+    keywords: "exercise task answer check solution practice",
+    // The answer the page checks the student's value against; the solution shows after Check.
+    make: () =>
+      div({ classes: ["try-it"], kv: [["answer", "0"]] }, [
+        p("The task."),
+        div({ classes: ["solution"] }, [steps()]),
+      ]),
+  },
+  {
+    key: "summary",
+    label: "Summary",
+    group: "Callouts",
+    icon: ClipboardCheckIcon,
+    keywords: "recap key points remember",
+    make: () =>
+      div({ classes: ["callout-important", "summary"], kv: [["title", "Summary"]] }, [
         { ...p(), indent: 1, listStyleType: "disc" },
       ]),
   },

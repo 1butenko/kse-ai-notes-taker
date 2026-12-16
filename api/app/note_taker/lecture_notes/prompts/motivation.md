@@ -27,7 +27,9 @@ Pick one device. Each kind suits some devices better:
 
 - `web-image`: a real photo, scan, chart or GIF of the thing itself (the machine, the person, the document, the place, the data). It suits `historical` and `application` hooks best.
 - `animated-svg`: a small looping animation of the idea in motion. It suits processes and nerd-snipes.
-- `try-first`: a tiny interaction in which the reader acts *before* being told: they make a guess, type a sequence, or pick an answer. The reveal then shows the surprise the lecture explains. Calmcode's "Inverse Turing Test" is the model: the reader types random 0s and 1s, and is then shown how unrandom humans are.
+- `try-first`: a tiny interaction in which the reader acts *before* being told: they make a guess, type a sequence, or pick an answer. The reveal then shows the surprise the lecture explains. Calmcode's "Inverse Turing Test" is the model: the reader types random 0s and 1s, and is then shown how unrandom humans are. When the surprise is in a picture, show the candidates side by side (two graphs, two diagrams) and let the reader pick the right one before the evidence appears.
+
+If your hook asks a question, it must be `try-first`: the reader answers, and the text never states the answer before they choose. A figure followed by a paragraph that explains it is not a hook. The skill's "Don't give the answer away" shows the difference.
 
 Use the web for what you cannot be sure of from memory: dates, names, numbers, real cases, and images.
 

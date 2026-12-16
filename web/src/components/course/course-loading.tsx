@@ -12,21 +12,52 @@ export function courseGrid(withPanel: boolean) {
   return `grid grid-cols-[minmax(0,1fr)] gap-8 lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)] ${withPanel ? "lg:grid-cols-[minmax(0,1fr)_20rem]" : ""}`;
 }
 
-/** The Notes section while it loads: its heading as a text placeholder over a spinner. */
+/** The Notes section while it loads: its heading as a text placeholder over a spinner. On wide
+ * screens the box reaches down to the bottom of the window. */
 export function NotesLoading() {
   return (
-    <div className={`flex flex-col gap-3 ${LOADING_FADE}`}>
+    <div className={`flex flex-col gap-3 lg:min-h-0 lg:flex-1 ${LOADING_FADE}`}>
       <Skeleton className="h-7 w-24" />
-      <div className="flex h-72 items-center justify-center rounded-xl border">
+      <div className="flex h-72 items-center justify-center rounded-xl border lg:h-auto lg:min-h-72 lg:flex-1">
         <Spinner className="size-6 text-muted-foreground" />
       </div>
     </div>
   );
 }
 
-/** The materials panel while it loads. */
+/** A grey block of the right column, as the materials and schedule panels draw it. */
+const BLOCK = "flex min-w-0 flex-col gap-4 rounded-xl bg-muted p-4";
+/** Placeholder bars inside a grey block, which a muted skeleton would vanish into. */
+const BAR = "bg-background";
+
+/** A folded panel section while it loads: its heading and count. */
+function SectionSkeleton({ title }: { title: string }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <Skeleton className={`h-5 ${title} ${BAR}`} />
+      <Skeleton className={`h-4 w-4 ${BAR}`} />
+    </div>
+  );
+}
+
+/** The right column while it loads: the materials panel (syllabus, materials, its button) and
+ * the scheduled notes, each as a block of its own. */
 export function MaterialsSkeleton() {
-  return <Skeleton className={`h-72 rounded-xl lg:h-full ${LOADING_FADE}`} />;
+  return (
+    <div aria-hidden="true" className={`flex min-w-0 flex-col gap-4 lg:self-start ${LOADING_FADE}`}>
+      <div className={BLOCK}>
+        <div className="border-b pb-4">
+          <SectionSkeleton title="w-20" />
+        </div>
+        <SectionSkeleton title="w-24" />
+        <Skeleton className={`h-9 w-full ${BAR}`} />
+      </div>
+      <div className={BLOCK}>
+        <Skeleton className={`h-5 w-40 ${BAR}`} />
+        <Skeleton className={`h-4 w-full ${BAR}`} />
+      </div>
+    </div>
+  );
 }
 
 /** The whole course page before its name is known. */

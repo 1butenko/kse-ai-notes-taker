@@ -62,7 +62,7 @@ export function PanelTitle({ id, title, count }: { id: string; title: string; co
   );
 }
 
-/** A panel heading that folds its list away; open at first. */
+/** A panel heading that folds its list away; closed until opened. */
 function PanelSection({
   id,
   title,
@@ -75,7 +75,7 @@ function PanelSection({
   children: ReactNode;
 }) {
   return (
-    <Collapsible defaultOpen className="flex flex-col">
+    <Collapsible className="flex flex-col">
       <h2 id={id} className="text-base">
         <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-sm text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
           <span className="flex-1">{title}</span>

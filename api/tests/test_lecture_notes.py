@@ -364,6 +364,18 @@ def test_page_chrome_has_the_logo_and_escapes_the_sign_off(tmp_path: Path) -> No
     assert not {"notes-header.html", "notes-footer.html"} & set(result.files)
     default = page_chrome(LectureBundle("1", "s1", "", 1, None, "М", [], "uk", [], []))
     assert "З вірою у ваше зростання" in default["notes-footer.html"]
+    # The header names the lecturer, not the agent, and shows nothing without one.
+    assert "KSE Note Agent" not in chrome["notes-header.html"]
+    assert "kse-header-lecturer" not in chrome["notes-header.html"]
+
+
+def test_page_chrome_names_the_lecturer() -> None:
+    from app.note_taker.lecture_notes.readings import LectureBundle
+
+    bundle = LectureBundle("1", "s1", "Lecture 1", 1, None, "Matrices", [], "en", [], [])
+    bundle.lecturer = "Olena <Koval>"
+    header = page_chrome(bundle)["notes-header.html"]
+    assert "Lecturer: <strong>Olena &lt;Koval&gt;</strong>" in header
 
 
 def test_sign_off_rules() -> None:
@@ -1385,3 +1397,239 @@ def test_rotated_text_is_not_checked() -> None:
         )
         == []
     )
+
+
+QUIZ = """## Functions
+
+::: {.quiz}
+::: {.question}
+Which rule makes $y$ a function of $x$?
+
+- [$y = x^2$]{.correct}
+- $x = y^2$
+
+::: {.explanation}
+One $y$ for each $x$.
+:::
+:::
+:::
+"""
+
+
+def test_a_quiz_passes() -> None:
+    assert validate_body(QUIZ) == []
+    # The editor writes nested divs with longer fences.
+    assert (
+        validate_body(
+            QUIZ.replace("::: {.quiz}", ":::: {.quiz}").replace(":::\n:::\n", ":::\n::::\n")
+        )
+        == []
+    )
+
+
+def test_quiz_rules() -> None:
+    def problems(body: str) -> str:
+        return "\n".join(str(issue) for issue in validate_body(body))
+
+    assert "exactly one choice" in problems(QUIZ.replace("[$y = x^2$]{.correct}", "$y = x^2$"))
+    assert "exactly one choice" in problems(QUIZ.replace("- $x = y^2$", "- [$x = y^2$]{.correct}"))
+    assert "2 to 6 choices" in problems(QUIZ.replace("- $x = y^2$\n", ""))
+    assert "holds only .question" in problems(
+        QUIZ.replace("::: {.quiz}\n", "::: {.quiz}\nIntro.\n\n")
+    )
+    assert "directly inside a .quiz" in problems(
+        "::: {.question}\nQ?\n\n- [a]{.correct}\n- b\n:::\n"
+    )
+    assert "marks a choice" in problems("Text [a]{.correct}.\n")
+
+
+def test_a_quiz_has_no_references() -> None:
+    def problems(old: str, new: str) -> str:
+        return "\n".join(str(issue) for issue in validate_body(QUIZ.replace(old, new)))
+
+    plain = "no citations, cross-references, footnotes or links in a .quiz"
+    assert plain in problems("of $x$?", "of $x$ [@r1, p. 3]?")
+    assert plain in problems("of $x$?", "of $x$ (see @fig-graph)?")
+    assert plain in problems("- $x = y^2$", "- $x = y^2$^[A footnote.]")
+    assert plain in problems("One $y$", "One [$y$](https://example.com)")
+    assert plain in problems("One $y$", "One $y$[^1]")
+    # Math, an email-like word and the {.correct} span are not references.
+    assert validate_body(QUIZ.replace("One $y$", "One $y@x$ per $x$")) == []
+    # Outside a quiz, citations are welcome.
+    assert validate_body(QUIZ + "\nAs in the reading [@r1, p. 3].\n") == []
+
+
+def problems_in(body: str) -> str:
+    return "\n".join(str(issue) for issue in validate_body(body))
+
+
+def test_a_quiz_question_or_choice_never_ends_with_a_period() -> None:
+    period = "never ends with a period"
+    assert period in problems_in(QUIZ.replace("a function of $x$?", "a function of $x$."))
+    assert period in problems_in(QUIZ.replace("- $x = y^2$", "- $x = y^2$."))
+    assert period in problems_in(QUIZ.replace("- $x = y^2$", "- $x = y^2.$"))
+    assert period in problems_in(
+        QUIZ.replace("[$y = x^2$]{.correct}", "[The parabola $y = x^2$.]{.correct}")
+    )
+    # The explanation is prose and keeps its periods; an ellipsis is not a final period.
+    assert period not in problems_in(QUIZ)
+    assert period not in problems_in(QUIZ.replace("- $x = y^2$", "- $x = y^2$ ..."))
+
+
+TRY_IT = r"""## Roots
+
+::: {.try-it answer="2; 5"}
+Find both roots of $x^2 - 7x + 10 = 0$.
+
+::: {.solution}
+::: {.steps}
+1. **Factor.** Two numbers that multiply to 10 and add to 7.
+
+   $$(x - 2)(x - 5) = 0$$
+2. **Solve.** A product is zero only when a factor is.
+
+   $$x = 2 \quad\text{or}\quad x = 5$$
+:::
+:::
+:::
+"""
+
+
+def test_steps_and_try_it_pass() -> None:
+    assert validate_body(TRY_IT) == []
+
+
+def test_steps_and_try_it_rules() -> None:
+    assert "needs its answer" in problems_in(TRY_IT.replace(' answer="2; 5"', ""))
+    assert "cannot be checked" in problems_in(TRY_IT.replace('"2; 5"', '"two and five"'))
+    no_solution = TRY_IT.replace("::: {.solution}\n", "").replace(":::\n:::\n:::\n", ":::\n:::\n")
+    assert "exactly one .solution" in problems_in(no_solution)
+    assert "answer= goes only on a .try-it" in problems_in(
+        '::: {.callout-tip answer="2"}\nT\n:::\n'
+    )
+    assert "directly inside a .try-it" in problems_in("::: {.solution}\nS\n:::\n")
+    assert "numbered list of 2 or more" in problems_in(
+        "::: {.steps}\n1. **One.** Only step.\n:::\n"
+    )
+    assert "holds only a numbered list" in problems_in(
+        "::: {.steps}\nIntro.\n\n1. **A.** a\n2. **B.** b\n:::\n"
+    )
+    assert "no citations" in problems_in(TRY_IT.replace("= 0$.", "= 0$ [@r1, p. 2]."))
+
+
+def test_answers_parse_like_the_page() -> None:
+    from app.note_taker.lecture_notes.answers import AnswerError, parse_answer, parse_value
+
+    assert parse_answer("2; 5") == [2, 5]
+    assert parse_value(r"\frac{1}{2}") == 0.5
+    assert abs(parse_value(r"2\sqrt{3}") - 2 * 3**0.5) < 1e-12
+    assert abs(parse_value(r"\pi/4") - 0.7853981633974483) < 1e-12
+    assert parse_value("x = -3,5") == -3.5
+    assert parse_value("2^3") == 8
+    assert parse_value(r"\left(1+1\right) \cdot 3") == 6
+    for bad in ("", "1/0", "abc", "2+", r"\sqrt{-1}", "1;" * 7):
+        with pytest.raises(AnswerError):
+            parse_answer(bad)
+
+
+def test_ojs_graph_first_and_no_tex() -> None:
+    graph = (
+        "```{ojs}\n//| echo: false\n//| label: fig-a\n"
+        "Plot.plot({marks: [Plot.dot([1], {x: (d) => d * k})]})\n```\n"
+    )
+    control = "```{ojs}\n//| echo: false\nviewof k = Inputs.range([0, 1])\n```\n"
+    assert validate_body(graph + "\n" + control) == []
+    assert "the graph comes first" in problems_in(control + "\n" + graph)
+    # Separated by prose, they are two explorers.
+    assert "the graph comes first" not in problems_in(control + "\nText.\n\n" + graph)
+    tex = "```{ojs}\n//| echo: false\nhtml`<p>At $x=1$, ${k}</p>`\n```\n"
+    assert "no TeX" in problems_in(tex)
+    assert "no TeX" not in problems_in(tex.replace("$x=1$", "x = 1"))
+
+
+def test_no_file_names_in_the_text() -> None:
+    from app.note_taker.lecture_notes.readings import LectureBundle, Reading
+    from app.note_taker.lecture_notes.tools import reading_file_names
+    from app.note_taker.lecture_notes.validate import file_name_issues
+
+    assert "no file names" in problems_in("As Practice_session_2.pdf shows, x = 1.\n")
+    assert "no file names" not in problems_in("See [the page](https://example.com/a.pdf).\n")
+    reading = Reading(
+        "r1", "Practice_session_2.pdf", "1/Practice_session_2.pdf", None, None, None, []
+    )
+    bundle = LectureBundle("1", "s1", "L1", 1, None, "T", [], "en", [], [reading])
+    names = reading_file_names(bundle)
+    assert names == ("Practice_session_2.pdf", "Practice_session_2")
+    assert file_name_issues(["In Practice_session_2 we saw it."], names)
+    assert not file_name_issues(["In practice we saw it."], names)
+
+
+def test_citations_are_numbered_and_titles_clean() -> None:
+    from app.note_taker.lecture_notes.readings import LectureBundle, Reading, clean_title
+
+    assert clean_title("Practice_session_2.pdf") == "Practice session 2"
+    assert clean_title("Linear Algebra") == "Linear Algebra"
+    reading = Reading("r1", "Practice_session_2.pdf", "1/x.pdf", "Ch. 1", None, None, [])
+    bundle = LectureBundle("1", "s1", "L1", 1, None, "T", [], "en", [], [reading])
+    assert bundle.references()[0]["title"] == "Practice session 2: Ch. 1"
+    text = front_matter(bundle)
+    assert "csl: numeric-superscript.csl" in text
+    assert "citation-location: document" in text
+    assert 'reference-section-title: "Sources"' in text
+
+
+def test_sources_link_to_the_course_file_only_when_the_app_can_open_it() -> None:
+    import json
+
+    from app.note_taker.lecture_notes.readings import LectureBundle, Reading
+    from app.note_taker.lecture_notes.rerender import front_references
+
+    book = Reading("r1", "Book.pdf", "1/reading/My Book.pdf", "Ch. 2", 12, 20, [])
+    handout = Reading("r2", "Handout", "1/reading/handout.md", None, None, None, [])
+    hidden = Reading("r3", "Index", "1/other/index.json", None, None, None, [])
+    bundle = LectureBundle("1", "s1", "L1", 1, None, "T", [], "en", [], [book, handout, hidden])
+
+    # No web address: plain text, never a dead link
+    assert all("URL" not in item for item in bundle.bibliography())
+
+    bundle.web_url = "https://notes.kse.example/"
+    items = bundle.bibliography()
+    assert items[0]["URL"] == (
+        "https://notes.kse.example/api/files?path=1%2Freading%2FMy%20Book.pdf#page=12"
+    )
+    assert items[1]["URL"] == "https://notes.kse.example/api/files?path=1%2Freading%2Fhandout.md"
+    assert "URL" not in items[2]
+    assert all("URL" not in item for item in bundle.references())
+
+    # A published version's citations match whatever links it was rendered with
+    front = "references: " + json.dumps(items, ensure_ascii=False)
+    assert front_references(front) == bundle.references()
+    assert "/api/files?path=" in front_matter(bundle)
+
+
+def test_test_yourself_heading_class_is_allowed() -> None:
+    body = (
+        "## Test yourself {.unnumbered .test-yourself}\n\n"
+        "::: {.quiz}\n::: {.question}\nWhat is $1 + 1$?\n\n- [$2$]{.correct}\n- $3$\n\n"
+        "::: {.explanation}\nAdd.\n:::\n:::\n:::\n"
+    )
+    assert validate_body(body) == []
+
+
+def test_skill_examples_pass_the_validator() -> None:
+    """Every Markdown example in the skills with a graph, steps or a try-it is a valid note
+    fragment, so the agent's templates never break the rules they teach."""
+    import re
+
+    from app.note_taker.lecture_notes.skill_library import SKILLS_DIR
+
+    checked = 0
+    for skill in sorted(SKILLS_DIR.glob("*/SKILL.md")):
+        text = skill.read_text(encoding="utf-8")
+        for example in re.findall(r"^````markdown\n(.*?)^````$", text, re.S | re.M):
+            if not any(mark in example for mark in ("{ojs}", ".try-it", ".steps")):
+                continue
+            issues = [i for i in validate_body(example) if "image" not in i.message]
+            assert issues == [], f"{skill.parent.name}: {issues}"
+            checked += 1
+    assert checked >= 5

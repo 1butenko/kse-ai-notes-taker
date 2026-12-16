@@ -14,7 +14,7 @@ import hashlib
 import re
 import threading
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from deepagents.backends import StateBackend
 from langchain_core.tools import BaseTool, tool
@@ -28,7 +28,7 @@ from app.note_taker.lecture_notes.build import (
     stage_and_render,
 )
 from app.note_taker.lecture_notes.readings import LectureBundle
-from app.note_taker.lecture_notes.validate import validate_body
+from app.note_taker.lecture_notes.validate import file_name_issues, validate_body
 from app.note_taker.progress import Progress
 
 NOTE = "/notes/index.qmd"
@@ -136,6 +136,18 @@ def summary(body: str, assets: dict[str, bytes]) -> str:
     )
 
 
+def reading_file_names(bundle: LectureBundle) -> tuple[str, ...]:
+    """The lecture's reading files as the note must never name them: the file name, and its stem
+    when it is plainly a file's (Practice_session_2)."""
+    names: list[str] = []
+    for reading in bundle.readings:
+        path = PurePosixPath(reading.file)
+        names.append(path.name)
+        if "_" in path.stem:
+            names.append(path.stem)
+    return tuple(names)
+
+
 def render(
     bundle: LectureBundle,
     body: str,
@@ -149,6 +161,11 @@ def render(
     the agent. `web_images`: the https:// images checked in this run (None allows any)."""
     sign_off, sign_off_issues = check_sign_off(sign_off)
     issues = [*validate_body(body, assets, web_images), *sign_off_issues]
+    issues += [
+        issue
+        for issue in file_name_issues(body.splitlines(), reading_file_names(bundle))
+        if str(issue) not in {str(i) for i in issues}
+    ]
     if issues:
         listed = "\n".join(f"- {issue}" for issue in issues[:40])
         more = f"\n- ... and {len(issues) - 40} more" if len(issues) > 40 else ""
