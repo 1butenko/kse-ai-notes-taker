@@ -453,8 +453,23 @@ def validate_body(
     return issues
 
 
-DIV_FENCE = re.compile(r"^(:{3,})\s*(.*?)\s*:*\s*$")
-CHOICE = re.compile(r"^(?:[-*+]|\d+[.)])\s+(.*)$")
+CHOICE = re.compile(r"^(?:[-*+]|\d+[.)])\s(.*)$")
+CODE_FENCE = re.compile(r"(`{3,}|~{3,})(.*)")
+
+
+def div_fence(line: str) -> str | None:
+    """The info of a `:::` div fence (`{.quiz}` in `::: {.quiz} :::`), "" when it closes a div,
+    None when the line is no fence. String methods, not a regex: no slow backtracking."""
+    if not line.startswith(":::"):
+        return None
+    return line.lstrip(":").strip().rstrip(":").rstrip()
+
+
+def code_fence(line: str) -> re.Match[str] | None:
+    """A code fence (``` or ~~~) after any indent: its marker in [1], the rest in [2]."""
+    return CODE_FENCE.match(line.lstrip())
+
+
 # What a quiz may not hold: citations and cross-references (@key), footnotes ([^1], ^[...]) and
 # links. A citation also pulls the quiz out of the text column (Quarto widens its parent).
 QUIZ_REFERENCE = re.compile(r"(?<![\w.])@[A-Za-z_]|\[\^|\^\[|\]\(|<(?:https?|mailto):|https?://")
@@ -493,7 +508,7 @@ def quiz_issues(lines: list[str]) -> list[Issue]:
             )
 
     for number, line in enumerate(lines, start=1):
-        code = re.match(r"\s*(`{3,}|~{3,})", line)
+        code = code_fence(line)
         if fence:
             if code and code[1][0] == fence[0] and len(code[1]) >= len(fence):
                 fence = None
@@ -502,9 +517,9 @@ def quiz_issues(lines: list[str]) -> list[Issue]:
             fence = code[1]
             continue
 
-        div = DIV_FENCE.match(line)
-        if div and div[2]:
-            classes = div_classes(div[2])
+        div = div_fence(line)
+        if div:
+            classes = div_classes(div)
             inside = stack[-1] if stack else set()
             if "quiz" in classes:
                 if quiz:
@@ -529,7 +544,7 @@ def quiz_issues(lines: list[str]) -> list[Issue]:
                 issues.append(Issue(number, "a .quiz holds only .question divs"))
             stack.append(classes)
             continue
-        if div:
+        if div is not None:
             closed = stack.pop() if stack else set()
             if "question" in closed:
                 close_question()
@@ -588,7 +603,7 @@ def walk(lines: list[str]):
     stack: list[set[str]] = []
     fence: str | None = None
     for number, line in enumerate(lines, start=1):
-        code = re.match(r"\s*(`{3,}|~{3,})", line)
+        code = code_fence(line)
         if fence:
             if code and code[1][0] == fence[0] and len(code[1]) >= len(fence):
                 fence = None
@@ -596,12 +611,12 @@ def walk(lines: list[str]):
         if code:
             fence = code[1]
             continue
-        div = DIV_FENCE.match(line)
+        div = div_fence(line)
         before = list(stack)
-        if div and div[2]:
-            stack.append(div_classes(div[2]))
-            yield number, line, before, (stack[-1], div[2])
-        elif div:
+        if div:
+            stack.append(div_classes(div))
+            yield number, line, before, (stack[-1], div)
+        elif div is not None:
             if stack:
                 stack.pop()
             yield number, line, before, ("close", "")
@@ -703,7 +718,7 @@ def ojs_order_issues(lines: list[str]) -> list[Issue]:
     last_end = -2
     fence: str | None = None
     for number, line in enumerate(lines, start=1):
-        code = re.match(r"\s*(`{3,}|~{3,})(.*)", line)
+        code = code_fence(line)
         if fence:
             closes = code and code[1][0] == fence[0] and len(code[1]) >= len(fence)
             if closes and not code[2].strip():
@@ -776,8 +791,8 @@ def paragraph_end(lines: list[str], number: int) -> bool:
 def ends_with_period(text: str) -> bool:
     """`text.`, `$x$.` or `$x.$`, also inside the `[...]{.correct}` span."""
     text = text.rstrip()
-    text = re.sub(r"\]\{\.correct\}$", "", text).rstrip()
-    text = re.sub(r"\$+$", "", text).rstrip() if text.endswith("$") else text
+    text = text.removesuffix("]{.correct}").rstrip()
+    text = text.rstrip("$").rstrip()
     return text.endswith(".") and not text.endswith("..")
 
 
