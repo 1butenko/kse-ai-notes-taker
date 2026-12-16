@@ -18,6 +18,7 @@ Read this page, then the area doc for what you are changing.
 
 <!-- Newest first, at most 20. One line each: - YYYY-MM-DD [#PR title](changes/file.md): summary -->
 
+- 2026-12-16 [#87 Schedule dialog, interactive lecture notes, course page loading](changes/2026-12-16-pr87.md): schedule opens in a two-column dialog; notes get quizzes, steps, try-it answer checks, graph choices, reading mode and numeric superscript citations linked to course files (new `PUBLIC_WEB_URL`); lecturer in the header; course page loads in separate blocks; app error pages.
 - 2026-12-15 [#86 Faster local dev and deploys: web on the host, images from GHCR](changes/2026-12-15-pr86.md): `make web` runs Next.js on the host with Turbopack, compose starts only api and worker; Deploy builds images into GHCR and `deploy.sh` pulls them; make the GHCR packages public after merge.
 - 2026-12-15 [#85 Schedule lecture-notes generation from the KSE Hub timetable](changes/2026-12-15-pr85.md): teachers connect KSE Hub and turn on scheduled notes per course (after each lecture, weekly, daily); the worker's clock calls `POST /schedule/tick`; notifications bell; new `course_schedules`, `course_lectures`, `scheduled_generations`, `notifications`, `hub_*` tables (run `make db-init`).
 - 2026-11-19 [#62 Multiple users: course members, admins, activity log](changes/2026-11-19-pr62.md): a course has one lecturer and TAs (`course_members`), admins via `PLATFORM_ADMINS`, an activity log (`course_events`), `/team/*` routes and a Team tab; `SHARED_COURSES` removed; run `make db-init` before deploying.

@@ -19,3 +19,1464 @@
   }
 })();
 </script>
+<script>
+// Mermaid diagrams in the notes' look, not Mermaid's: Quarto's mermaid-init.js calls
+// mermaid.initialize once mermaid.min.js has set `window.mermaid`, so the setter below wraps it
+// and adds the notes' theme: the base theme with the KSE ink, the page's font, light rounded
+// nodes, thin lines and roomy spacing. The colours are the hex values of lecture-notes.css's
+// tokens (Mermaid derives shades from them, so it cannot read CSS variables).
+(() => {
+  const FONT = '"KSE Sans", "Helvetica Neue", Arial, sans-serif';
+  const INK = "#0c0d37"; // --foreground
+  const MUTED = "#5c6075"; // --muted-foreground
+  const LINE = "#7c8099";
+  const BORDER = "#dfe1ea"; // --border
+  const WASH = "#eef1fc"; // --signal-wash, lighter
+  const SIGNAL = "#9aa5e0"; // --signal, as a node outline
+  const NOTES = {
+    theme: "base",
+    fontFamily: FONT,
+    themeVariables: {
+      fontFamily: FONT,
+      fontSize: "15px",
+      background: "transparent",
+      primaryColor: WASH,
+      primaryBorderColor: SIGNAL,
+      primaryTextColor: INK,
+      secondaryColor: "#f4f5f9",
+      secondaryBorderColor: BORDER,
+      secondaryTextColor: INK,
+      tertiaryColor: "#ffffff",
+      tertiaryBorderColor: BORDER,
+      tertiaryTextColor: INK,
+      textColor: INK,
+      lineColor: LINE,
+      edgeLabelBackground: "#fcfcfe",
+      clusterBkg: "#f6f7fb",
+      clusterBorder: BORDER,
+      titleColor: INK,
+      noteBkgColor: "#f4f5f9",
+      noteBorderColor: BORDER,
+      noteTextColor: INK,
+      actorBkg: WASH,
+      actorBorder: SIGNAL,
+      actorTextColor: INK,
+      actorLineColor: LINE,
+      signalColor: INK,
+      signalTextColor: INK,
+      labelBoxBkgColor: WASH,
+      labelBoxBorderColor: SIGNAL,
+      labelTextColor: INK,
+      loopTextColor: MUTED,
+      pie1: "#1e2b8f",
+      pie2: "#5b6fd6",
+      pie3: "#9aa5e0",
+      pie4: "#c9cff0",
+      pieStrokeColor: "#fcfcfe",
+      pieOuterStrokeColor: BORDER,
+    },
+    flowchart: { curve: "basis", padding: 14, nodeSpacing: 44, rankSpacing: 52, useMaxWidth: true },
+    sequence: { useMaxWidth: true, actorMargin: 56, boxMargin: 12 },
+    themeCSS: [
+      ".node rect, .node polygon, .node circle, .node ellipse, .node path { stroke-width: 1.25px; }",
+      ".node rect, rect.actor, .note rect, rect.note { rx: 10px; ry: 10px; }",
+      ".cluster rect { rx: 14px; ry: 14px; stroke-width: 1px; }",
+      ".edgePath .path, .flowchart-link, .messageLine0, .messageLine1 { stroke-width: 1.5px; }",
+      ".nodeLabel, .label { font-weight: 500; }",
+      `.edgeLabel, .edgeLabel p { color: ${MUTED}; font-size: 13px; }`,
+    ].join(" "),
+  };
+  const wrap = (mermaid) => {
+    if (!mermaid || typeof mermaid.initialize !== "function" || mermaid.kseThemed) return mermaid;
+    const initialize = mermaid.initialize.bind(mermaid);
+    try {
+      mermaid.initialize = (options = {}) => initialize({ ...options, ...NOTES });
+      mermaid.kseThemed = true;
+    } catch {}
+    return mermaid;
+  };
+  let value = wrap(window.mermaid);
+  try {
+    Object.defineProperty(window, "mermaid", {
+      configurable: true,
+      enumerable: true,
+      get: () => value,
+      set: (mermaid) => {
+        value = wrap(mermaid);
+      },
+    });
+  } catch {}
+})();
+</script>
+<script>
+// Quizzes (`::: {.quiz}` with `::: {.question}` divs): one question at a time, like shadcn's
+// Questionnaire. A question's list is its choices; the one holding `[...]{.correct}` is right,
+// and its `.explanation` shows after the reader checks. Without JavaScript the quiz reads as
+// plain questions with their answers.
+(() => {
+  const TEXT = {
+    en: {
+      progress: (i, n) => `Question ${i} of ${n}`,
+      check: "Check",
+      next: "Next",
+      previous: "Previous",
+      finish: "See your score",
+      again: "Try again",
+      right: "Correct.",
+      wrong: "Not quite.",
+      score: (r, n) => `You got ${r} of ${n} right.`,
+    },
+    uk: {
+      progress: (i, n) => `Питання ${i} з ${n}`,
+      check: "Перевірити",
+      next: "Далі",
+      previous: "Назад",
+      finish: "Показати результат",
+      again: "Спробувати ще раз",
+      right: "Правильно.",
+      wrong: "Не зовсім.",
+      score: (r, n) => `Правильних відповідей: ${r} з ${n}.`,
+    },
+  };
+  const text = TEXT[(document.documentElement.lang || "en").slice(0, 2)] || TEXT.en;
+  let quizzes = 0;
+
+  const make = (tag, className, content) => {
+    const el = document.createElement(tag);
+    el.className = className;
+    if (content !== undefined) el.textContent = content;
+    return el;
+  };
+  const button = (label, variant) => {
+    const el = make("button", `quiz-button quiz-button-${variant}`, label);
+    el.type = "button";
+    return el;
+  };
+
+  // A question or a choice never ends with a period, whatever it ends with: text or math
+  // (`\(x\).` or `\(x.\)`, before MathJax typesets it). Whitespace after the content is skipped.
+  function stripFinalPeriod(el) {
+    let node = el.lastChild;
+    while (node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (!node.textContent.trim()) {
+          node = node.previousSibling;
+          continue;
+        }
+        const trimmed = node.textContent.replace(/\s*\.\s*$/, "");
+        if (trimmed !== node.textContent) node.textContent = trimmed;
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.matches("span.math")) {
+        // Only raw TeX, before MathJax: never rewrite typeset math (its text is glyphs).
+        if (!node.querySelector("mjx-container")) {
+          const trimmed = node.textContent.replace(/\.\s*(\\\))$/, "$1");
+          if (trimmed !== node.textContent) node.textContent = trimmed;
+        }
+        return;
+      }
+      if (node.matches("p, span, strong, em")) {
+        stripFinalPeriod(node);
+        return;
+      }
+      return;
+    }
+  }
+
+  function question(el, name) {
+    const list = el.querySelector(":scope > ul, :scope > ol");
+    if (!list) return null;
+    const choices = make("div", "quiz-choices");
+    choices.setAttribute("role", "radiogroup");
+    const options = [...list.children].map((li) => {
+      const label = make("label", "quiz-choice");
+      const input = make("input", "quiz-choice-input");
+      input.type = "radio";
+      input.name = name;
+      const indicator = make("span", "quiz-choice-indicator");
+      indicator.setAttribute("aria-hidden", "true");
+      const body = make("span", "quiz-choice-label");
+      // One inline run, so text and math stay on one line.
+      const textRun = make("span", "quiz-choice-text");
+      const correct = li.querySelector(".correct") !== null;
+      // Moved, not copied, so math keeps its typesetting.
+      while (li.firstChild) textRun.append(li.firstChild);
+      stripFinalPeriod(textRun);
+      body.append(textRun);
+      label.append(input, indicator, body);
+      choices.append(label);
+      return { label, input, correct };
+    });
+    list.replaceWith(choices);
+    const title = el.querySelector(":scope > p:first-child");
+    if (title) stripFinalPeriod(title);
+    const feedback = make("p", "quiz-feedback");
+    feedback.setAttribute("aria-live", "polite");
+    feedback.hidden = true;
+    choices.after(feedback);
+    const explanation = el.querySelector(":scope > .explanation");
+    if (explanation) {
+      explanation.hidden = true;
+      feedback.after(explanation);
+    }
+    // `passed`: answered right at least once, so Try again never takes a pass back
+    return { el, choices, options, feedback, explanation, checked: false, right: false, passed: false };
+  }
+
+  function setup(root) {
+    const id = `quiz-${++quizzes}`;
+    const items = [...root.querySelectorAll(":scope > .question")]
+      .map((el, i) => question(el, `${id}-${i}`))
+      .filter(Boolean);
+    if (!items.length) return;
+
+    const progress = make("p", "quiz-progress");
+    progress.setAttribute("aria-live", "polite");
+    const result = make("p", "quiz-result");
+    const actions = make("div", "quiz-actions");
+    const previous = button(text.previous, "outline");
+    const main = button(text.check, "default");
+    actions.append(previous, main);
+    root.prepend(progress);
+    root.append(result, actions);
+    root.classList.add("quiz-ready");
+
+    // One question: no counter, no Previous, no score page.
+    const single = items.length === 1;
+    let current = 0;
+    let finished = false;
+    const chosen = (item) => item.options.find((o) => o.input.checked);
+
+    function show() {
+      items.forEach((item, i) => (item.el.hidden = finished || i !== current));
+      result.hidden = !finished;
+      const item = items[current];
+      if (finished) {
+        const right = items.filter((i) => i.right).length;
+        progress.hidden = true;
+        result.textContent = text.score(right, items.length);
+        previous.hidden = true;
+        main.textContent = text.again;
+        main.disabled = false;
+        return;
+      }
+      progress.hidden = single;
+      progress.textContent = text.progress(current + 1, items.length);
+      previous.hidden = single;
+      previous.disabled = current === 0;
+      main.textContent = !item.checked
+        ? text.check
+        : single
+          ? text.again
+          : current === items.length - 1
+          ? text.finish
+          : text.next;
+      main.disabled = !item.checked && !chosen(item);
+    }
+
+    function check(item) {
+      const pick = chosen(item);
+      if (!pick) return;
+      item.checked = true;
+      item.right = pick.correct;
+      item.choices.dataset.checked = "";
+      for (const option of item.options) {
+        option.input.disabled = true;
+        if (option.correct) option.label.dataset.result = "correct";
+        else if (option === pick) option.label.dataset.result = "incorrect";
+      }
+      if (pick.correct) item.passed = true;
+      item.feedback.textContent = pick.correct ? text.right : text.wrong;
+      item.feedback.dataset.result = pick.correct ? "correct" : "incorrect";
+      item.feedback.hidden = false;
+      if (item.explanation) item.explanation.hidden = false;
+      // Every question answered right (in any attempt): the quiz is passed. Reading mode listens
+      // (`kse-check`) and opens the next section; a pass stays after Try again.
+      if (items.every((i) => i.checked)) root.dataset.complete = "";
+      const passed = items.every((i) => i.passed);
+      if (passed) root.dataset.ksePassed = "";
+      root.dispatchEvent(new CustomEvent("kse-check", { bubbles: true, detail: { passed } }));
+    }
+
+    function reset() {
+      for (const item of items) {
+        item.checked = item.right = false;
+        delete item.choices.dataset.checked;
+        item.feedback.hidden = true;
+        if (item.explanation) item.explanation.hidden = true;
+        for (const option of item.options) {
+          option.input.checked = option.input.disabled = false;
+          delete option.label.dataset.result;
+        }
+      }
+      current = 0;
+      finished = false;
+    }
+
+    root.addEventListener("change", show);
+    previous.addEventListener("click", () => {
+      current = Math.max(0, current - 1);
+      show();
+    });
+    main.addEventListener("click", () => {
+      const item = items[current];
+      if (finished || (single && item.checked)) reset();
+      else if (!item.checked) check(item);
+      else if (current === items.length - 1) finished = true;
+      else current += 1;
+      show();
+    });
+    show();
+  }
+
+  const start = () => document.querySelectorAll(".quiz").forEach(setup);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
+</script>
+<script>
+// "Try it" tasks (`::: {.try-it answer="2; 5"}` with one `::: {.solution}`): a formula field like
+// Desmos's. The task is the field's label; the answer box is a formula editor (MathLive from
+// jsDelivr): it shows the typeset formula as the student builds it and is edited in place (typing
+// / makes a fraction, ^ a power, sqrt a root, pi π), so nobody types LaTeX. A calculator button
+// inside the box opens the keypad (digits, operators, fraction, exponent, root, π, brackets,
+// comparisons, variables and functions, arrows and backspace). Check validates the value
+// (equivalent forms count: 1/2, 0.5, \frac{1}{2}) with the same grammar as answers.py, and the
+// field shows its state; a right answer passes the task (`kse-check`, for reading mode). "Show
+// solution" appears only after a first attempt. Without MathLive (no CDN) the box is a plain
+// text field that reads 1/2, sqrt(2) or pi, with a typeset preview; without JavaScript the task
+// and its solution read in order.
+(() => {
+  const MATHLIVE = "https://cdn.jsdelivr.net/npm/mathlive@0.111.4/";
+  // The ES module build: the UMD one registers with the page's AMD loader (require.js) instead of
+  // running.
+  const MATHLIVE_SRI = "sha384-rxd05EYuo06sdi+RC7dSrnfzjjwuTkPx8zoJlGx/Dv44CzOTpkSF+HKCBPkyf4Wx";
+  const TEXT = {
+    en: {
+      title: "Try it",
+      field: "Your answer",
+      placeholder: "Type your answer",
+      check: "Check",
+      keypad: "Formula keypad",
+      show: "Show solution",
+      hide: "Hide solution",
+      right: "Correct! That's the right value.",
+      wrong: "Not quite. Check your steps and try again, or open the solution.",
+      unreadable: "We couldn't read that as a number. Use digits, fractions, roots or π.",
+      count: (n) => `Give ${n} values, separated by ; (a semicolon).`,
+      solution: "Solution",
+      tabs: ["123", "Operators", "Functions"],
+      back: "Backspace",
+      left: "Move left",
+      right_: "Move right",
+    },
+    uk: {
+      title: "Спробуйте",
+      field: "Ваша відповідь",
+      placeholder: "Введіть відповідь",
+      check: "Перевірити",
+      keypad: "Математична клавіатура",
+      show: "Показати розв'язок",
+      hide: "Сховати розв'язок",
+      right: "Правильно! Це потрібне значення.",
+      wrong: "Не зовсім. Перевірте кроки й спробуйте ще раз або відкрийте розв'язок.",
+      unreadable: "Не вдалося прочитати це як число. Пишіть цифри, дроби, корені або π.",
+      count: (n) => `Введіть ${n} значення через ; (крапку з комою).`,
+      solution: "Розв'язок",
+      tabs: ["123", "Оператори", "Функції"],
+      back: "Стерти",
+      left: "Ліворуч",
+      right_: "Праворуч",
+    },
+  };
+  const text = TEXT[(document.documentElement.lang || "en").slice(0, 2)] || TEXT.en;
+  const make = (tag, className, content) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (content !== undefined) el.textContent = content;
+    return el;
+  };
+
+  const REWRITES = [
+    [/\\placeholder\{[^{}]*\}/g, ""],
+    [/\{,\}/g, "."],
+    [/\\left|\\right|\\,|\\;|\\:|\\!|\\ |\s+/g, ""],
+    [/\\cdot|\\times|·|×/g, "*"],
+    [/\\div|÷|:/g, "/"],
+    [/\\pi|pi|π/g, "π"],
+    [/\\sqrt|sqrt|√/g, "√"],
+    [/\\frac|\\dfrac|\\tfrac/g, "F"],
+    [/−|–/g, "-"],
+  ];
+
+  function parseValue(raw) {
+    let s = raw;
+    for (const [pattern, replacement] of REWRITES) s = s.replace(pattern, replacement);
+    s = s.replace(/^[A-Za-zα-ωΑ-Ω_]\w*=/, "").replace(/(\d),(?=\d)/g, "$1.");
+    if (!s) throw new Error("empty");
+    let pos = 0;
+    const peek = () => s[pos] || "";
+    const take = (c) => (peek() === c ? (pos++, true) : false);
+    const expr = () => {
+      let v = term();
+      for (;;) {
+        if (take("+")) v += term();
+        else if (take("-")) v -= term();
+        else return v;
+      }
+    };
+    const term = () => {
+      let v = unary();
+      for (;;) {
+        if (take("*")) v *= unary();
+        else if (take("/")) v /= unary();
+        else if (peek() && "0123456789.π√F({".includes(peek())) v *= power();
+        else return v;
+      }
+    };
+    const unary = () => (take("-") ? -unary() : take("+") ? unary() : power());
+    const power = () => {
+      const base = atom();
+      return take("^") ? Math.pow(base, peek() === "{" ? group() : unary()) : base;
+    };
+    // An argument: {...}, or one digit (\frac12, \sqrt2), or an atom
+    const group = () => {
+      if (take("{")) {
+        const v = expr();
+        if (!take("}")) throw new Error("}");
+        return v;
+      }
+      if (/\d/.test(peek())) return Number(s[pos++]);
+      return atom();
+    };
+    const atom = () => {
+      const c = peek();
+      if (c === "(") {
+        pos++;
+        const v = expr();
+        if (!take(")")) throw new Error(")");
+        return v;
+      }
+      if (c === "{") return group();
+      if (c === "π") return pos++, Math.PI;
+      if (c === "√") {
+        pos++;
+        // \sqrt[n]{x}
+        if (take("[")) {
+          const n = expr();
+          if (!take("]")) throw new Error("]");
+          return Math.pow(group(), 1 / n);
+        }
+        return Math.sqrt(group());
+      }
+      if (c === "F") {
+        pos++;
+        const top = group();
+        return top / group();
+      }
+      const m = /^(\d+(\.\d*)?|\.\d+)/.exec(s.slice(pos));
+      if (!m) throw new Error("number");
+      pos += m[0].length;
+      return parseFloat(m[0]);
+    };
+    const v = expr();
+    if (pos !== s.length || !Number.isFinite(v)) throw new Error("rest");
+    return v;
+  }
+
+  // A typed plain decimal counts as right when it rounds the true value: 0.33 for 1/3.
+  function tolerance(raw) {
+    const m = /^\s*-?\d*(?:[.,]|\{,\})(\d+)\s*$/.exec(raw);
+    return m ? 0.5 * Math.pow(10, -m[1].length) + 1e-9 : 1e-6;
+  }
+
+  function matches(expected, typed) {
+    const left = [...expected];
+    for (const { value, raw } of typed) {
+      const i = left.findIndex(
+        (e) => Math.abs(e - value) <= Math.max(tolerance(raw), 1e-6 * Math.abs(e)),
+      );
+      if (i < 0) return false;
+      left.splice(i, 1);
+    }
+    return left.length === 0;
+  }
+
+  // MathLive, loaded once and only on a page with a try-it. null when it cannot load.
+  let mathlive;
+  function loadMathLive() {
+    if (mathlive) return mathlive;
+    mathlive = new Promise((resolve) => {
+      if (window.customElements && customElements.get("math-field")) return resolve(true);
+      const script = document.createElement("script");
+      script.type = "module";
+      script.src = `${MATHLIVE}mathlive.min.mjs`;
+      script.integrity = MATHLIVE_SRI;
+      script.crossOrigin = "anonymous";
+      const timer = setTimeout(() => resolve(false), 10000);
+      script.onload = () => {
+        clearTimeout(timer);
+        try {
+          const MF = window.MathfieldElement || customElements.get("math-field");
+          MF.fontsDirectory = `${MATHLIVE}fonts/`;
+          MF.soundsDirectory = null;
+          MF.keypressSound = null;
+          MF.plonkSound = null;
+        } catch {}
+        customElements.whenDefined("math-field").then(() => resolve(true));
+      };
+      script.onerror = () => {
+        clearTimeout(timer);
+        resolve(false);
+      };
+      document.head.append(script);
+    });
+    return mathlive;
+  }
+
+  // The keypad: tabs of keys like Khan Academy's, the arrows and backspace always on the right.
+  // A key is [label, action, kind]: an action inserts LaTeX (#@ takes what was typed before it,
+  // #0 the selection, #? is an empty slot) or runs a MathLive command.
+  const KEYS = [
+    [
+      ["7"], ["8"], ["9"], ["÷", "\\div", "op"],
+      ["4"], ["5"], ["6"], ["×", "\\times", "op"],
+      ["1"], ["2"], ["3"], ["−", "-", "op"],
+      ["0"], [".", "."], ["a/b", "\\frac{#@}{#?}", "op"], ["+", "+", "op"],
+    ],
+    [
+      ["x²", "#@^{2}", "op"], ["xⁿ", "#@^{#?}", "op"], ["√", "\\sqrt{#0}", "op"], ["ⁿ√", "\\sqrt[#?]{#0}", "op"],
+      ["(", "(", "op"], [")", ")", "op"], ["|x|", "\\left|#0\\right|", "op"], ["π", "\\pi", "op"],
+      ["<", "<", "op"], [">", ">", "op"], ["≤", "\\le", "op"], ["≥", "\\ge", "op"],
+      ["=", "=", "op"], ["≠", "\\ne", "op"], [";", ";", "op"], [",", ",", "op"],
+    ],
+    [
+      ["x", "x", "op"], ["y", "y", "op"], ["n", "n", "op"], ["e", "e", "op"],
+      ["sin", "\\sin(#0)", "op"], ["cos", "\\cos(#0)", "op"], ["tan", "\\tan(#0)", "op"], ["θ", "\\theta", "op"],
+      ["ln", "\\ln(#0)", "op"], ["log", "\\log(#0)", "op"], ["eˣ", "e^{#0}", "op"], ["f(x)", "f(#0)", "op"],
+    ],
+  ];
+
+  function keypad(id, field, submit) {
+    const pad = make("div", "try-it-keypad");
+    pad.id = `${id}-keypad`;
+    pad.hidden = true;
+    pad.setAttribute("role", "group");
+    pad.setAttribute("aria-label", text.keypad);
+    const tabs = make("div", "try-it-keypad-tabs");
+    tabs.setAttribute("role", "tablist");
+    const body = make("div", "try-it-keypad-body");
+    const pages = KEYS.map((keys, i) => {
+      const tab = make("button", "try-it-keypad-tab", text.tabs[i]);
+      tab.type = "button";
+      tab.setAttribute("role", "tab");
+      tabs.append(tab);
+      const page = make("div", "try-it-keypad-keys");
+      page.setAttribute("role", "tabpanel");
+      for (const [label, action = label, kind = "digit"] of keys) {
+        const key = make("button", `try-it-key try-it-key-${kind}`, label);
+        key.type = "button";
+        key.dataset.insert = action;
+        page.append(key);
+      }
+      tab.addEventListener("click", () => select(i));
+      return { tab, page };
+    });
+    const select = (n) =>
+      pages.forEach(({ tab, page }, i) => {
+        tab.setAttribute("aria-selected", String(i === n));
+        page.hidden = i !== n;
+      });
+    select(0);
+    const nav = make("div", "try-it-keypad-nav");
+    for (const [label, command, name] of [
+      ["⌫", "deleteBackward", text.back],
+      ["←", "moveToPreviousChar", text.left],
+      ["→", "moveToNextChar", text.right_],
+      ["↵", "submit", text.check],
+    ]) {
+      const key = make("button", "try-it-key try-it-key-nav", label);
+      key.type = "button";
+      key.dataset.command = command;
+      key.setAttribute("aria-label", name);
+      nav.append(key);
+    }
+    body.append(...pages.map((p) => p.page), nav);
+    pad.append(tabs, body);
+    // Keys never take the focus from the answer box, so its caret stays where it was.
+    pad.addEventListener("pointerdown", (event) => {
+      if (event.target.closest(".try-it-key")) event.preventDefault();
+    });
+    pad.addEventListener("click", (event) => {
+      const key = event.target.closest(".try-it-key");
+      const mf = field();
+      if (!key || !mf) return;
+      if (key.dataset.command === "submit") return submit();
+      if (key.dataset.command) mf.executeCommand(key.dataset.command);
+      else if (/^[0-9.]$/.test(key.dataset.insert)) mf.executeCommand(["typedText", key.dataset.insert]);
+      else mf.insert(key.dataset.insert, { selectionMode: "placeholder", focus: true });
+      mf.focus();
+      mf.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    return pad;
+  }
+
+  let count = 0;
+  function setup(root) {
+    const answer = root.getAttribute("data-answer") ?? root.getAttribute("answer");
+    const solution = root.querySelector(":scope > .solution");
+    if (answer === null || !solution) return;
+    let expected;
+    try {
+      expected = answer.split(";").filter((p) => p.trim()).map(parseValue);
+    } catch {
+      return;
+    }
+    const id = `try-it-${++count}`;
+
+    // The card's title, then the field: the task is its label
+    const title = make("p", "try-it-title");
+    title.append(make("span", "try-it-title-icon"), document.createTextNode(text.title));
+    const fieldEl = make("div", "try-it-field");
+    fieldEl.dataset.status = "";
+    const label = make("div", "try-it-label");
+    label.id = `${id}-label`;
+    for (const node of [...root.childNodes]) {
+      if (node === solution) break;
+      label.append(node);
+    }
+    const control = make("div", "try-it-control");
+    const box = make("div", "try-it-box");
+    const input = make("input", "try-it-input");
+    input.id = `${id}-input`;
+    input.type = "text";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.placeholder = text.placeholder;
+    input.setAttribute("aria-labelledby", `${label.id} ${id}-name`);
+    input.setAttribute("aria-describedby", `${id}-message`);
+    const status = make("span", "try-it-status");
+    status.setAttribute("aria-hidden", "true");
+    const toggle = make("button", "try-it-keypad-toggle");
+    toggle.type = "button";
+    toggle.hidden = true;
+    toggle.setAttribute("aria-label", text.keypad);
+    toggle.setAttribute("aria-controls", `${id}-keypad`);
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.title = text.keypad;
+    box.append(input, status, toggle);
+    const check = make("button", "quiz-button quiz-button-default try-it-check", text.check);
+    check.type = "button";
+    check.disabled = true;
+    control.append(box, check);
+    const name = make("span", "try-it-sr", text.field);
+    name.id = `${id}-name`;
+    const preview = make("div", "try-it-preview");
+    preview.setAttribute("aria-hidden", "true");
+    const message = make("p", "try-it-message");
+    message.id = `${id}-message`;
+    message.setAttribute("aria-live", "polite");
+    message.hidden = true;
+    let mf = null;
+    const pad = keypad(id, () => mf, () => run());
+    const actions = make("div", "try-it-actions");
+    const show = make("button", "quiz-button quiz-button-outline", text.show);
+    show.type = "button";
+    show.setAttribute("aria-controls", `${id}-solution`);
+    show.setAttribute("aria-expanded", "false");
+    actions.append(show);
+    actions.hidden = true;
+    fieldEl.append(label, name, control, preview, message, pad);
+    root.prepend(title, fieldEl, actions);
+    solution.id = `${id}-solution`;
+    solution.hidden = true;
+    if (!solution.querySelector(":scope > .try-it-solution-title")) {
+      solution.prepend(make("p", "try-it-solution-title", text.solution));
+    }
+    root.classList.add("try-it-ready");
+
+    const value = () => (mf ? mf.getValue("latex") : input.value).trim();
+    const reveal = (open) => {
+      solution.hidden = !open;
+      show.textContent = open ? text.hide : text.show;
+      show.setAttribute("aria-expanded", String(open));
+    };
+    const setStatus = (state, words) => {
+      fieldEl.dataset.status = state;
+      message.textContent = words || "";
+      message.hidden = !words;
+      (mf || input).setAttribute("aria-invalid", String(state === "error"));
+    };
+    // The state stays until the answer changes: MathLive may report a keystroke's input after
+    // the Enter that checked it.
+    let checked = null;
+    const edited = () => {
+      check.disabled = !value().replace(/\\placeholder\{[^{}]*\}/g, "");
+      if (fieldEl.dataset.status && value() !== checked) setStatus("");
+    };
+
+    // Fallback: the plain field's typed TeX, typeset under it
+    let typeset = 0;
+    input.addEventListener("input", () => {
+      edited();
+      const raw = input.value.trim();
+      const mine = ++typeset;
+      if (!raw) {
+        preview.textContent = "";
+        return;
+      }
+      setTimeout(() => {
+        if (mine !== typeset || mf) return;
+        // Only math: no TeX command that links, styles or loads anything.
+        const safe = raw.replace(/\\(?:href|url|class|cssId|style|html\w*|unicode|require|input|include)\b/g, "");
+        preview.textContent = `\\(${safe}\\)`;
+        preview.classList.remove("try-it-preview-ready");
+        const mj = window.MathJax;
+        const ready =
+          mj && typeof mj.typeset === "function"
+            ? Promise.resolve()
+            : (mj && mj.startup && mj.startup.promise) || Promise.resolve();
+        const done = () => {
+          if (mine === typeset && preview.querySelector("mjx-container")) {
+            preview.classList.add("try-it-preview-ready");
+          }
+        };
+        ready
+          .then(() => {
+            if (mine !== typeset || !window.MathJax) return;
+            if (MathJax.typesetClear) MathJax.typesetClear([preview]);
+            try {
+              MathJax.typeset([preview]);
+              done();
+            } catch {
+              if (MathJax.typesetPromise) return MathJax.typesetPromise([preview]).then(done);
+            }
+          })
+          .catch(() => {});
+      }, 250);
+    });
+
+    let attempts = 0;
+    const run = () => {
+      const raw = value();
+      if (!raw) return;
+      checked = raw;
+      const parts = (expected.length > 1 && !raw.includes(";") ? raw.split(/,(?![^{]*\})/) : raw.split(";"))
+        .filter((p) => p.trim());
+      let typed;
+      try {
+        typed = parts.map((p) => ({ raw: p, value: parseValue(p) }));
+      } catch {
+        setStatus("warning", text.unreadable);
+        return;
+      }
+      if (typed.length !== expected.length) {
+        setStatus("warning", text.count(expected.length));
+        return;
+      }
+      attempts += 1;
+      const right = matches(expected, typed);
+      setStatus(right ? "success" : "error", right ? text.right : text.wrong);
+      actions.hidden = attempts === 0;
+      if (right) root.dataset.ksePassed = "";
+      root.dispatchEvent(new CustomEvent("kse-check", { bubbles: true, detail: { passed: right } }));
+    };
+    check.addEventListener("click", run);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        run();
+      }
+    });
+    show.addEventListener("click", () => reveal(solution.hidden));
+
+    const openPad = (open) => {
+      pad.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+    };
+    toggle.addEventListener("pointerdown", (event) => event.preventDefault());
+    toggle.addEventListener("click", () => {
+      openPad(pad.hidden);
+      if (mf) mf.focus();
+    });
+
+    // The rendered answer box, once MathLive is here: it takes the plain field's place.
+    loadMathLive().then((ok) => {
+      if (!ok) return;
+      try {
+        mf = document.createElement("math-field");
+        mf.className = "try-it-mathfield";
+        mf.id = input.id;
+        mf.setAttribute("aria-labelledby", input.getAttribute("aria-labelledby"));
+        mf.setAttribute("aria-describedby", input.getAttribute("aria-describedby"));
+        mf.setAttribute("math-virtual-keyboard-policy", "manual");
+        mf.setAttribute("placeholder", `\\text{${text.placeholder}}`);
+        input.replaceWith(mf);
+        if (input.value.trim()) mf.value = input.value.trim();
+        mf.smartFence = true;
+        mf.smartSuperscript = true;
+        mf.menuItems = [];
+        mf.addEventListener("input", edited);
+        // Captured on the field itself: MathLive keeps Enter inside its shadow tree.
+        mf.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.stopPropagation();
+              run();
+            }
+          },
+          true,
+        );
+        // On a touch screen the keypad opens with the field, as on Khan Academy's phones; on a
+        // desktop the keypad button beside the field opens it.
+        mf.addEventListener("focusin", () => {
+          if (window.matchMedia && matchMedia("(pointer: coarse)").matches) openPad(true);
+        });
+        preview.remove();
+        toggle.hidden = false;
+        box.classList.add("try-it-box-math");
+        edited();
+      } catch {
+        if (mf && mf.isConnected) mf.replaceWith(input);
+        mf = null;
+      }
+    });
+  }
+
+  const start = () => document.querySelectorAll(".try-it").forEach(setup);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
+</script>
+<script>
+// Two graphs to compare (an OJS `viewof` whose card is `.graph-choice`, each graph a
+// `.graph-choice-option` button). Until the student clicks a graph, the card is all the section
+// shows from there on: every later block of the section (tabs, toggles, hints, explanations, the
+// rest of the text) waits. The click shows the verdict under the card as an outlined alert, green
+// when right and red when wrong, with the card's `data-right` or `data-wrong` explanation (a
+// button's own `data-explanation` wins), and on a wrong pick a hint to try another graph. The
+// student may pick again; the alert follows. A card without `data-answer` (older notes) only opens
+// the section. Without JavaScript nothing is held back.
+(() => {
+  const TEXT = {
+    en: {
+      right: "Correct",
+      wrong: "Not quite",
+      tryOther: "Try the other graph.",
+      tryAnother: "Try another graph.",
+    },
+    uk: {
+      right: "Правильно",
+      wrong: "Не зовсім",
+      tryOther: "Спробуйте інший графік.",
+      tryAnother: "Спробуйте інший графік.",
+    },
+  };
+  const text = TEXT[(document.documentElement.lang || "en").slice(0, 2)] || TEXT.en;
+  const make = (tag, className, content) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (content !== undefined) el.textContent = content;
+    return el;
+  };
+  let gates = 0;
+
+  // Gate ids per element: an element may wait for more than one card.
+  const hold = (el, id) => {
+    const ids = new Set((el.dataset.kseGated || "").split(" ").filter(Boolean));
+    ids.add(id);
+    el.dataset.kseGated = [...ids].join(" ");
+  };
+  const release = (id) => {
+    document.querySelectorAll("[data-kse-gated]").forEach((el) => {
+      const ids = el.dataset.kseGated.split(" ").filter((g) => g && g !== id);
+      if (ids.length) el.dataset.kseGated = ids.join(" ");
+      else delete el.dataset.kseGated;
+    });
+  };
+
+  // Everything after `block` in its section (or its hook), at every level up to it. In the
+  // page's opening (no section) it stops at the first section.
+  function gate(block, id) {
+    const main = document.getElementById("quarto-document-content");
+    const scope = block.closest("section.level2, .hook") || main;
+    if (!scope) return;
+    for (let el = block; el && el !== scope && el !== document.body; el = el.parentElement) {
+      for (let next = el.nextElementSibling; next; next = next.nextElementSibling) {
+        if (scope === main && el.parentElement === main && next.matches("section, #quarto-appendix")) return;
+        if (next.matches("script, style, .kse-navbar, .kse-pager")) continue;
+        hold(next, id);
+      }
+    }
+  }
+
+  const blockOf = (el) => el.closest(".cell") || el.closest("[id^='ojs-cell-']") || el;
+
+  function keyOf(option) {
+    return (
+      option.dataset.key ||
+      option.querySelector(".graph-choice-caption")?.textContent.trim() ||
+      ""
+    );
+  }
+
+  function setup(card) {
+    if (card.dataset.kseGate) return;
+    const block = blockOf(card);
+    // A cell held back before OJS drew it (see prepare) keeps its gate id.
+    const id = block.dataset.kseGateFor || `graph-choice-${++gates}`;
+    card.dataset.kseGate = id;
+    if (!block.dataset.kseGateFor) gate(block, id);
+    block.dataset.kseGateFor = id;
+    // A card already answered (OJS redrew it) opens at once.
+    if (card.querySelector(".graph-choice-option[aria-checked='true']")) release(id);
+  }
+
+  function verdict(card, option) {
+    const answer = (card.dataset.answer || "").trim();
+    release(card.dataset.kseGate || blockOf(card).dataset.kseGateFor || "");
+    const options = [...card.querySelectorAll(".graph-choice-option")];
+    const right = !answer || keyOf(option).toLowerCase() === answer.toLowerCase();
+    // A right pick (or any pick, on a card without an answer) passes it, for reading mode
+    card.dispatchEvent(new CustomEvent("kse-check", { bubbles: true, detail: { passed: right } }));
+    if (!answer) return;
+    for (const o of options) {
+      if (o === option) o.dataset.result = right ? "correct" : "incorrect";
+      else delete o.dataset.result;
+    }
+    let alert = card.nextElementSibling;
+    if (!alert || !alert.classList.contains("kse-alert")) {
+      alert = make("div", "kse-alert");
+      alert.setAttribute("role", "status");
+      alert.setAttribute("aria-live", "polite");
+      card.after(alert);
+    }
+    alert.className = `kse-alert ${right ? "kse-alert-success" : "kse-alert-error"}`;
+    const why =
+      option.dataset.explanation ||
+      (right ? card.dataset.right : card.dataset.wrong || card.dataset.right) ||
+      "";
+    const hint = right ? "" : options.length > 2 ? text.tryAnother : text.tryOther;
+    const icon = make("span", "kse-alert-icon");
+    icon.setAttribute("aria-hidden", "true");
+    const content = make("div", "kse-alert-content");
+    content.append(make("p", "kse-alert-title", right ? text.right : text.wrong));
+    const description = [why, hint].filter(Boolean).join(" ");
+    if (description) content.append(make("p", "kse-alert-description", description));
+    alert.replaceChildren(icon, content);
+  }
+
+  // Cells that draw a card are held back from the start, before OJS runs them: Quarto keeps each
+  // OJS cell's source in a script of type ojs-module-contents (base64 JSON).
+  function prepare() {
+    for (const script of document.querySelectorAll('script[type="ojs-module-contents"]')) {
+      let contents;
+      try {
+        const json = new TextDecoder().decode(
+          Uint8Array.from(atob(script.textContent.trim()), (c) => c.charCodeAt(0)),
+        );
+        contents = JSON.parse(json).contents || [];
+      } catch {
+        continue;
+      }
+      for (const cell of contents) {
+        if (!/graph-choice/.test(cell.source || "") || !cell.cellName) continue;
+        const target = document.getElementById(cell.cellName);
+        if (!target) continue;
+        const block = blockOf(target);
+        if (block.dataset.kseGateFor) continue;
+        const id = `graph-choice-${++gates}`;
+        block.dataset.kseGateFor = id;
+        gate(block, id);
+      }
+    }
+  }
+
+  function start() {
+    const main = document.getElementById("quarto-document-content") || document.body;
+    prepare();
+    main.querySelectorAll(".graph-choice").forEach(setup);
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node.matches(".graph-choice")) setup(node);
+          node.querySelectorAll?.(".graph-choice").forEach(setup);
+        }
+      }
+    }).observe(main, { childList: true, subtree: true });
+    document.addEventListener("click", (event) => {
+      const option = event.target.closest && event.target.closest(".graph-choice-option");
+      const card = option && option.closest(".graph-choice");
+      if (card) verdict(card, option);
+    });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
+</script>
+<script>
+// "Test yourself" (`## Test yourself {.unnumbered .test-yourself}` with one `.quiz`): the
+// lecture's last check, drawn dark so it is not skipped. Older notes without the class: the
+// section of that name, or the first section with a quiz after the Summary.
+(() => {
+  function start() {
+    const main = document.getElementById("quarto-document-content");
+    if (!main) return;
+    const sections = [...main.querySelectorAll(":scope > section.level2")];
+    const named = (s) => {
+      const heading = s.querySelector(":scope > h2");
+      return (
+        s.matches(".test-yourself") ||
+        (heading && heading.matches(".test-yourself")) ||
+        /^(test yourself|перевірте себе)/i.test((heading?.textContent || "").trim())
+      );
+    };
+    let found = sections.find((s) => named(s) && s.querySelector(".quiz"));
+    if (!found) {
+      const summary = sections.findIndex((s) => s.querySelector(".summary"));
+      if (summary >= 0) found = sections.slice(summary + 1).find((s) => s.querySelector(".quiz"));
+    }
+    if (found) found.classList.add("kse-test-yourself");
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
+</script>
+<script>
+// Sources at the end of the page: a source with a link (a course file in the app, a web page)
+// opens in a new tab; one without a link stays plain text.
+(() => {
+  function start() {
+    document.querySelectorAll("#refs a[href], .csl-entry a[href]").forEach((a) => {
+      if (!/^https?:/i.test(a.getAttribute("href") || "")) return;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.classList.add("kse-source-link");
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
+</script>
+<script>
+// The student navbar, sticky under the page header: a section outline to jump between sections,
+// a progress indicator and a Reading mode switch. Reading mode shows one section at a time
+// (the opening before the first section counts as one) with Previous / Next at its end. Sections
+// open by progress: a section that ends with a check (a quiz, a try-it or a graph to pick) has no
+// Next button; passing the check (every question right, the right value, the right graph; each
+// sends `kse-check`) opens the next section by itself after a short pause. A section without a
+// check at its end shows Next. The sections after an unpassed check stay locked (in the outline,
+// the table of contents and links); Previous always goes back, and a section passed before shows
+// Next when the student returns to it. Checks inside a section keep holding back what follows
+// them (graph choice). The last section ends with Finish the lecture, or with its check. Without
+// JavaScript there is no navbar and the whole page shows.
+(() => {
+  const TEXT = {
+    en: {
+      nav: "Lecture navigation",
+      outline: "Sections",
+      reading: "Reading mode",
+      intro: "Introduction",
+      pager: "Sections of the lecture",
+      previous: "Previous",
+      next: "Next",
+      nextTitle: (t) => `Next: ${t}`,
+      opening: (t) => `Correct. Opening ${t}…`,
+      openingEnd: "Correct. Finishing the lecture…",
+      waiting: "Answer the check above to open the next section.",
+      waitingEnd: "Answer the check above to finish the lecture.",
+      finish: "Finish the lecture",
+      doneTitle: "Lecture finished",
+      done: "Well done: you read every section and answered the questions.",
+      progress: (i, n) => `${i} / ${n}`,
+      read: (p) => `${p}% read`,
+    },
+    uk: {
+      nav: "Навігація лекцією",
+      outline: "Розділи",
+      reading: "Режим читання",
+      intro: "Вступ",
+      pager: "Розділи лекції",
+      previous: "Назад",
+      next: "Далі",
+      nextTitle: (t) => `Далі: ${t}`,
+      opening: (t) => `Правильно. Відкриваємо «${t}»…`,
+      openingEnd: "Правильно. Завершуємо лекцію…",
+      waiting: "Дайте відповідь на завдання вище, щоб відкрити наступний розділ.",
+      waitingEnd: "Дайте відповідь на завдання вище, щоб завершити лекцію.",
+      finish: "Завершити лекцію",
+      doneTitle: "Лекцію завершено",
+      done: "Чудово: ви прочитали всі розділи й відповіли на питання.",
+      progress: (i, n) => `${i} / ${n}`,
+      read: (p) => `Прочитано ${p}%`,
+    },
+  };
+  const text = TEXT[(document.documentElement.lang || "en").slice(0, 2)] || TEXT.en;
+  const KEY = "kse-notes-reading-mode";
+  // How long "Correct" stays before the next section opens
+  const ADVANCE_MS = 1600;
+  const CHECK = ".quiz, .try-it, .graph-choice, [data-kse-gate-for]";
+  const make = (tag, className, content) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (content !== undefined) el.textContent = content;
+    return el;
+  };
+
+  function start() {
+    const main = document.getElementById("quarto-document-content");
+    const header = main && main.querySelector(":scope > .kse-header");
+    if (!main || !header) return;
+    const sections = [...main.querySelectorAll(":scope > section.level2")];
+    if (!sections.length) return;
+
+    // Units: the opening (hook, goals) when there is one, then each ## section.
+    const skip = (el) =>
+      el === header ||
+      el.id === "title-block-header" ||
+      el.matches("script, style, .kse-navbar, .kse-pager, .column-margin:empty");
+    const intro = [];
+    for (const el of main.children) {
+      if (el === sections[0]) break;
+      if (!skip(el)) intro.push(el);
+    }
+    // The block a unit ends with, when it is a check: blank and invisible leftovers do not count.
+    const blank = (el) =>
+      el.matches("script, style, .kse-pager") ||
+      (!el.children.length && !el.textContent.trim());
+    const endCheck = (blocks) => {
+      const last = [...blocks].reverse().find((el) => !blank(el));
+      if (!last || last.matches("h2")) return null;
+      if (last.matches(CHECK)) return last;
+      const inner = last.querySelectorAll(CHECK);
+      // A wrapper (an OJS cell, a div) whose last check is its end
+      return inner.length && !last.matches("section") ? inner[inner.length - 1] : null;
+    };
+    const units = [];
+    if (intro.length) {
+      units.push({ title: text.intro, nodes: intro, number: "", check: endCheck(intro) });
+    }
+    for (const section of sections) {
+      const heading = section.querySelector(":scope > h2");
+      const number = heading?.querySelector(".header-section-number")?.textContent ?? "";
+      const title = heading
+        ? [...heading.childNodes]
+            .filter((n) => !(n.nodeType === 1 && n.classList.contains("header-section-number")))
+            .map((n) => n.textContent)
+            .join("")
+            .trim()
+        : "";
+      units.push({ title, nodes: [section], number, check: endCheck(section.children) });
+    }
+    for (const unit of units) {
+      unit.passed = Boolean(unit.check && unit.check.matches("[data-kse-passed]"));
+    }
+    const appendix = document.getElementById("quarto-appendix");
+    const named = (unit) => [unit.number, unit.title].filter(Boolean).join(" ");
+
+    // The first unit whose check is still open: nothing after it can be read yet.
+    const frontier = () => {
+      const i = units.findIndex((u) => u.check && !u.passed);
+      return i < 0 ? units.length - 1 : i;
+    };
+    const reachable = (i) => !reading || i <= frontier();
+
+    // The bar
+    const nav = make("nav", "kse-navbar");
+    nav.setAttribute("aria-label", text.nav);
+    const inner = make("div", "kse-navbar-inner");
+    const outlineWrap = make("div", "kse-outline");
+    const outline = make("button", "kse-outline-trigger");
+    outline.type = "button";
+    outline.setAttribute("aria-haspopup", "true");
+    outline.setAttribute("aria-expanded", "false");
+    const outlineLabel = make("span", "kse-outline-label");
+    const chevron = make("span", "kse-outline-chevron");
+    chevron.setAttribute("aria-hidden", "true");
+    outline.append(outlineLabel, chevron);
+    const menu = make("div", "kse-outline-menu");
+    menu.hidden = true;
+    menu.setAttribute("aria-label", text.outline);
+    const items = units.map((unit, i) => {
+      const item = make("button", "kse-outline-item");
+      item.type = "button";
+      const num = make("span", "kse-outline-number", unit.number);
+      item.append(num, document.createTextNode(unit.title));
+      item.addEventListener("click", () => {
+        if (!reachable(i)) return;
+        closeMenu();
+        go(i, true);
+      });
+      menu.append(item);
+      return item;
+    });
+    outlineWrap.append(outline, menu);
+
+    const progressText = make("span", "kse-progress-text");
+    progressText.setAttribute("aria-live", "polite");
+
+    const switchLabel = make("label", "kse-switch");
+    const switchButton = make("button", "kse-switch-control");
+    switchButton.type = "button";
+    switchButton.setAttribute("role", "switch");
+    switchButton.id = "kse-reading-mode";
+    switchButton.append(make("span", "kse-switch-thumb"));
+    switchLabel.htmlFor = switchButton.id;
+    switchLabel.append(make("span", "kse-switch-text", text.reading));
+    const switchWrap = make("div", "kse-switch-wrap");
+    switchWrap.append(switchButton, switchLabel);
+
+    const bar = make("div", "kse-progress-bar");
+    const fill = make("div", "kse-progress-fill");
+    bar.append(fill);
+    bar.setAttribute("aria-hidden", "true");
+    inner.append(outlineWrap, progressText, switchWrap);
+    nav.append(inner, bar);
+    // Under the title: the logo and the title read first, then the bar that stays on top.
+    (document.getElementById("title-block-header") || header).after(nav);
+
+    // Previous / Next at the end of the section, in reading mode
+    const pager = make("nav", "kse-pager");
+    pager.setAttribute("aria-label", text.pager);
+    const row = make("div", "kse-pager-row");
+    const prevButton = make("button", "quiz-button quiz-button-outline kse-pager-prev");
+    prevButton.type = "button";
+    prevButton.append(make("span", "kse-pager-icon"), document.createTextNode(text.previous));
+    const end = make("div", "kse-pager-end");
+    const caption = make("span", "kse-pager-caption");
+    const nextButton = make("button", "quiz-button quiz-button-default kse-pager-next");
+    nextButton.type = "button";
+    nextButton.append(document.createTextNode(text.next), make("span", "kse-pager-icon"));
+    const finish = make("button", "quiz-button quiz-button-default kse-pager-finish", text.finish);
+    finish.type = "button";
+    end.append(caption, nextButton, finish);
+    row.append(prevButton, end);
+    const status = make("p", "kse-pager-status");
+    status.setAttribute("aria-live", "polite");
+    const done = make("div", "kse-alert kse-alert-success kse-pager-done");
+    done.setAttribute("role", "status");
+    const doneIcon = make("span", "kse-alert-icon");
+    doneIcon.setAttribute("aria-hidden", "true");
+    const doneContent = make("div", "kse-alert-content");
+    doneContent.append(
+      make("p", "kse-alert-title", text.doneTitle),
+      make("p", "kse-alert-description", text.done),
+    );
+    done.append(doneIcon, doneContent);
+    pager.append(done, status, row);
+    sections[sections.length - 1].after(pager);
+    prevButton.addEventListener("click", () => go(current - 1, true));
+    nextButton.addEventListener("click", () => go(current + 1, true));
+    let finished = false;
+    finish.addEventListener("click", () => {
+      finished = true;
+      render();
+    });
+
+    let reading = false;
+    let current = 0;
+    // A section passed a moment ago, waiting to open the next one
+    let advancing = -1;
+    let timer = 0;
+    try {
+      reading = localStorage.getItem(KEY) === "on";
+    } catch {}
+
+    const unitOf = (el) => units.findIndex((u) => u.nodes.some((n) => n === el || n.contains(el)));
+
+    function render() {
+      document.body.classList.toggle("kse-reading", reading);
+      units.forEach((unit, i) =>
+        unit.nodes.forEach((n) => n.toggleAttribute("data-kse-hidden", reading && i !== current)),
+      );
+      const unit = units[current];
+      const last = current === units.length - 1;
+      const waiting = Boolean(unit.check) && !unit.passed;
+      const pending = advancing === current;
+      if (appendix) appendix.toggleAttribute("data-kse-hidden", reading && !last);
+      pager.hidden = !reading;
+      prevButton.hidden = current === 0;
+      // Next only where no check ends the section, or the student comes back to a passed one
+      nextButton.hidden = last || waiting || pending;
+      caption.hidden = nextButton.hidden;
+      caption.textContent = last ? "" : text.nextTitle(named(units[current + 1]));
+      nextButton.title = caption.textContent;
+      finish.hidden = !last || waiting || pending || finished;
+      done.hidden = !(last && finished);
+      status.hidden = !(waiting || pending);
+      status.dataset.state = pending ? "passed" : "waiting";
+      status.textContent = pending
+        ? last
+          ? text.openingEnd
+          : text.opening(named(units[current + 1]))
+        : last
+          ? text.waitingEnd
+          : text.waiting;
+      row.hidden = prevButton.hidden && nextButton.hidden && finish.hidden;
+      switchButton.setAttribute("aria-checked", String(reading));
+      items.forEach((item, i) => {
+        item.setAttribute("aria-current", i === current ? "true" : "false");
+        item.toggleAttribute("aria-disabled", !reachable(i));
+      });
+      outlineLabel.textContent = named(unit);
+      progress();
+    }
+
+    function progress() {
+      if (reading) {
+        const percent = ((current + 1) / units.length) * 100;
+        fill.style.width = `${percent}%`;
+        progressText.textContent = text.progress(current + 1, units.length);
+      } else {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        const percent = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 100;
+        fill.style.width = `${percent}%`;
+        progressText.textContent = text.read(Math.round(percent));
+      }
+    }
+
+    function go(index, scroll) {
+      if (index < 0 || index >= units.length) return;
+      if (!reachable(index)) index = frontier();
+      clearTimeout(timer);
+      advancing = -1;
+      current = index;
+      render();
+      if (scroll) {
+        const target = units[index].nodes[0];
+        const top = target.getBoundingClientRect().top + window.scrollY - nav.offsetHeight - 8;
+        window.scrollTo({ top: reading ? 0 : top, behavior: "instant" });
+      }
+    }
+
+    function setReading(on) {
+      // Keep the section being read: the one at the top of the window.
+      if (on) current = visibleUnit();
+      reading = on;
+      if (!reachable(current)) current = frontier();
+      clearTimeout(timer);
+      advancing = -1;
+      try {
+        localStorage.setItem(KEY, on ? "on" : "off");
+      } catch {}
+      render();
+      const target = units[current].nodes[0];
+      const top = target.getBoundingClientRect().top + window.scrollY - nav.offsetHeight - 8;
+      window.scrollTo({ top: on ? 0 : top, behavior: "instant" });
+    }
+
+    function visibleUnit() {
+      const line = nav.getBoundingClientRect().bottom + 24;
+      let found = 0;
+      units.forEach((unit, i) => {
+        if (unit.nodes[0].getBoundingClientRect().top <= line) found = i;
+      });
+      return found;
+    }
+
+    function closeMenu() {
+      menu.hidden = true;
+      outline.setAttribute("aria-expanded", "false");
+    }
+    outline.addEventListener("click", () => {
+      menu.hidden = !menu.hidden;
+      outline.setAttribute("aria-expanded", String(!menu.hidden));
+      if (!menu.hidden) items[current].focus();
+    });
+    menu.addEventListener("keydown", (event) => {
+      const i = items.indexOf(document.activeElement);
+      if (event.key === "ArrowDown") items[Math.min(items.length - 1, i + 1)].focus();
+      else if (event.key === "ArrowUp") items[Math.max(0, i - 1)].focus();
+      else if (event.key === "Escape") {
+        closeMenu();
+        outline.focus();
+      } else return;
+      event.preventDefault();
+    });
+    document.addEventListener("click", (event) => {
+      if (!outlineWrap.contains(event.target)) closeMenu();
+    });
+    switchButton.addEventListener("click", () => setReading(!reading));
+
+    // A passed check that ends its section opens the next one (or finishes the lecture): after
+    // a short pause, so the student sees that the answer was right.
+    document.addEventListener("kse-check", (event) => {
+      if (!event.detail || !event.detail.passed) return;
+      const i = unitOf(event.target);
+      const unit = units[i];
+      if (!unit || !unit.check || unit.passed) return;
+      if (!(unit.check === event.target || unit.check.contains(event.target))) return;
+      unit.passed = true;
+      if (!reading || i !== current) return render();
+      advancing = i;
+      render();
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (advancing !== i || current !== i) return;
+        advancing = -1;
+        if (i === units.length - 1) {
+          finished = true;
+          render();
+        } else go(i + 1, true);
+      }, ADVANCE_MS);
+    });
+
+    // A link to a place in another section (the left table of contents, a cross-reference)
+    // opens that section first, so the browser can scroll to it.
+    const follow = (hash, event) => {
+      if (!reading || !hash || hash.length < 2) return;
+      let target;
+      try {
+        target = document.getElementById(decodeURIComponent(hash.slice(1)));
+      } catch {
+        return;
+      }
+      const index = target ? unitOf(target) : -1;
+      if (index < 0) return;
+      if (!reachable(index)) {
+        if (event) event.preventDefault();
+        go(frontier(), true);
+      } else if (index !== current) go(index, false);
+    };
+    document.addEventListener(
+      "click",
+      (event) => {
+        const link = event.target.closest && event.target.closest('a[href^="#"]');
+        if (link) follow(link.getAttribute("href"), event);
+      },
+      true,
+    );
+    window.addEventListener("hashchange", () => follow(location.hash));
+
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (reading) return;
+        const unit = visibleUnit();
+        if (unit !== current) {
+          current = unit;
+          items.forEach((item, i) => item.setAttribute("aria-current", i === current ? "true" : "false"));
+          outlineLabel.textContent = named(units[current]);
+        }
+        progress();
+      },
+      { passive: true },
+    );
+
+    if (reading && location.hash) {
+      const target = document.getElementById(location.hash.slice(1));
+      if (target && unitOf(target) >= 0) current = unitOf(target);
+    }
+    if (!reachable(current)) current = frontier();
+    render();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
+</script>

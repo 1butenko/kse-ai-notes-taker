@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  BookOpenIcon,
   CircleAlertIcon,
   EllipsisIcon,
   InfoIcon,
-  RefreshCwIcon,
   Trash2Icon,
-  UploadIcon,
+  UsersIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -23,7 +23,7 @@ import { LectureList } from "@/components/course/lecture-list";
 import { MaterialsPanel } from "@/components/course/materials-panel";
 import { SchedulePanel } from "@/components/course/schedule-panel";
 import { SetupReview } from "@/components/course/setup-review";
-import { RoleBadge, TeamPanel, useTeam } from "@/components/course/team-panel";
+import { TeamPanel, useTeam } from "@/components/course/team-panel";
 import { SyllabusUpload } from "@/components/dashboard/syllabus-upload";
 import { useCourseLectureNotes } from "@/components/lecture-notes/use-course-lecture-notes";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -48,12 +48,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useDeveloperMode } from "@/hooks/use-developer-mode";
 import {
   ApiError,
   deleteCourse,
-  deleteSyllabus,
   getCourseInfo,
   getPlan,
   listCourseFiles,
@@ -120,12 +119,12 @@ export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
-  // Re-reading the syllabus sends the lecturer back to review, though the plan stays mapped.
+  // Reading the syllabus anew sends the lecturer back to review, though the plan stays mapped.
   const [forceReview, setForceReview] = useState(false);
   // A syllabus without a reading list never gets book matches, so approval is remembered here.
   const [approvedHere, setApprovedHere] = useState(false);
   const [newSyllabus, setNewSyllabus] = useState<File[]>([]);
-  const [replacing, setReplacing] = useState<"closed" | "open" | "saving">("closed");
+  const [savingSyllabus, setSavingSyllabus] = useState(false);
   const [deleting, setDeleting] = useState<"closed" | "open" | "deleting">("closed");
   const notes = useCourseLectureNotes(course);
   const team = useTeam(course);
@@ -241,34 +240,6 @@ export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
     };
   }, [course, autoRead]);
 
-  const reread = async () => {
-    if (!syllabusPath) return;
-    setForceReview(true);
-    forgetReadingsApproval();
-    await read(syllabusPath, true);
-  };
-
-  const replaceSyllabus = async () => {
-    const file = newSyllabus[0];
-    if (!file) return;
-    setReplacing("saving");
-    try {
-      const [saved] = await uploadFiles("syllabus", [file], courseId);
-      for (const old of files?.syllabus ?? []) {
-        if (old.path !== saved.path) await deleteSyllabus(old.path);
-      }
-      setNewSyllabus([]);
-      setReplacing("closed");
-      setForceReview(true);
-      forgetReadingsApproval();
-      reloadFiles();
-      await read(saved.path, true);
-    } catch (err) {
-      toast.error(errorMessage(err));
-      setReplacing("open");
-    }
-  };
-
   const startOver = async () => {
     setDeleting("deleting");
     try {
@@ -282,7 +253,7 @@ export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
 
   const saveFirstSyllabus = async () => {
     if (newSyllabus.length === 0) return;
-    setReplacing("saving");
+    setSavingSyllabus(true);
     try {
       await uploadFiles("syllabus", newSyllabus, courseId);
       setNewSyllabus([]);
@@ -290,7 +261,7 @@ export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
-      setReplacing("closed");
+      setSavingSyllabus(false);
     }
   };
 
@@ -313,11 +284,10 @@ export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
           {back}
           <header className="flex items-start justify-between gap-4">
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-3xl">{name}</h1>
-                {myRole && <RoleBadge role={myRole} />}
-              </div>
-              {loading ? (
+              <h1 className="text-3xl">{name}</h1>
+              {tab === "team" ? (
+                <p className="text-muted-foreground">Team</p>
+              ) : loading ? (
                 <Skeleton className={`h-6 w-24 ${LOADING_FADE}`} />
               ) : (
                 <p className="text-muted-foreground">
@@ -353,13 +323,9 @@ export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
                     />
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem disabled={!syllabusPath || reading} onClick={reread}>
-                    <RefreshCwIcon />
-                    Read the syllabus again
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={reading} onClick={() => setReplacing("open")}>
-                    <UploadIcon />
-                    Replace the syllabus file
+                  <DropdownMenuItem onClick={() => setTab(tab === "team" ? "course" : "team")}>
+                    {tab === "team" ? <BookOpenIcon /> : <UsersIcon />}
+                    {tab === "team" ? "Back to the course" : "Team"}
                   </DropdownMenuItem>
                   {canStartOver && (
                     <>
@@ -374,16 +340,17 @@ export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
               </DropdownMenu>
             </div>
           </header>
-          <TabsList>
-            <TabsTrigger value="course">Course</TabsTrigger>
-            <TabsTrigger value="team">Team</TabsTrigger>
-          </TabsList>
         </div>
 
         {/* A soft shadow under the title once the notes scroll beneath it. */}
         <ScrollArea className="before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-10 before:h-3 before:bg-gradient-to-b before:from-foreground/10 before:to-transparent before:opacity-0 before:transition-opacity before:duration-300 data-[overflow-y-start]:before:opacity-100 lg:min-h-0 lg:flex-1">
           {/* Kept mounted: the setup review and uploads keep their state across tabs. */}
-          <TabsContent value="course" keepMounted className="flex flex-col gap-8 text-base lg:pr-4">
+          {/* While loading it fills the area, so the notes placeholder reaches the bottom. */}
+          <TabsContent
+            value="course"
+            keepMounted
+            className={`flex flex-col gap-8 text-base lg:pr-4 ${loading ? "lg:h-full" : ""}`}
+          >
             {loadError && (
               <Alert variant="destructive">
                 <CircleAlertIcon />
@@ -422,10 +389,10 @@ export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
                 />
                 <div>
                   <Button
-                    disabled={newSyllabus.length === 0 || replacing === "saving"}
+                    disabled={newSyllabus.length === 0 || savingSyllabus}
                     onClick={saveFirstSyllabus}
                   >
-                    {replacing === "saving" ? "Saving…" : "Save and read it"}
+                    {savingSyllabus ? "Saving…" : "Save and read it"}
                   </Button>
                 </div>
               </section>
@@ -504,42 +471,6 @@ export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
             )}
 
             {developerMode && phase !== "loading" && !agentSetup && <AgentReport agent={agent} />}
-
-            <Dialog
-              open={replacing !== "closed" && phase !== "syllabus"}
-              onOpenChange={(open) =>
-                replacing !== "saving" && setReplacing(open ? "open" : "closed")
-              }
-            >
-              <DialogContent className="sm:max-w-lg">
-                <DialogHeader>
-                  <DialogTitle>Replace the syllabus file</DialogTitle>
-                  <DialogDescription>
-                    The new file is read into lectures for you to check again. Your edits to the
-                    current lectures are lost; readings attached to lectures that no longer exist
-                    move to Unassigned.
-                  </DialogDescription>
-                </DialogHeader>
-                <SyllabusUpload
-                  files={newSyllabus}
-                  onFilesChange={setNewSyllabus}
-                  moodleFiles={[]}
-                  onRemoveMoodleFile={() => {}}
-                  savedFiles={[]}
-                />
-                <DialogFooter>
-                  <DialogClose render={<Button type="button" variant="outline" />}>
-                    Cancel
-                  </DialogClose>
-                  <Button
-                    disabled={newSyllabus.length === 0 || replacing === "saving"}
-                    onClick={replaceSyllabus}
-                  >
-                    {replacing === "saving" ? "Replacing…" : "Replace and read"}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
 
             <Dialog
               open={deleting !== "closed"}

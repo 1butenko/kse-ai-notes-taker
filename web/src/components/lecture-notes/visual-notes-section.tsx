@@ -79,7 +79,7 @@ export function VisualNotesSection({ course, sessionId, hasReadings }: VisualNot
           </Alert>
         )}
 
-        {active && <AgentTrace run={active} />}
+        {active && <AgentTrace run={active} collapsed />}
 
         {finishedBadly && (
           <Alert variant={finishedBadly.status === "cancelled" ? "default" : "destructive"}>
@@ -95,7 +95,7 @@ export function VisualNotesSection({ course, sessionId, hasReadings }: VisualNot
         )}
 
         {/* Where the failed or stopped run got to. */}
-        {finishedBadly && <AgentTrace run={finishedBadly} />}
+        {finishedBadly && <AgentTrace run={finishedBadly} collapsed />}
 
         {current && !active && (
           <p className="text-sm text-muted-foreground">

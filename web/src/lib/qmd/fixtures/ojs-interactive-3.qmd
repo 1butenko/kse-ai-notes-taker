@@ -1,0 +1,24 @@
+```{ojs}
+//| echo: false
+viewof slope = Inputs.range([0, 2], {value: 0.5, step: 0.05, label: "Slope of the line"})
+```
+
+```{ojs}
+//| echo: false
+//| label: fig-residuals
+//| fig-cap: "Residuals are the vertical gaps between the points and the line; the best slope makes their squares smallest (illustrative data)"
+{
+  const pts = [[1, 1.2], [2, 2.1], [3, 2.8], [4, 4.3], [5, 4.9], [6, 6.2]]
+    .map(([x, y]) => ({x, y, fit: slope * x}));
+  const sse = d3.sum(pts, d => (d.y - d.fit) ** 2);
+  return Plot.plot({
+    caption: `Sum of squared residuals: ${sse.toFixed(2)}`,
+    x: {domain: [0, 7]}, y: {domain: [0, 8]},
+    marks: [
+      Plot.link(pts, {x1: "x", y1: "y", x2: "x", y2: "fit", stroke: "orange", strokeWidth: 2}),
+      Plot.line([{x: 0, y: 0}, {x: 7, y: 7 * slope}], {x: "x", y: "y", stroke: "steelblue", clip: true}),
+      Plot.dot(pts, {x: "x", y: "y", fill: "currentColor"})
+    ]
+  });
+}
+```

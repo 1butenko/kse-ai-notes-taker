@@ -136,8 +136,11 @@ function stepGroups(run: TracedRun): StepGroup[] {
   return groups;
 }
 
-/** One step: its title, and the actions it took inside, open while it runs or after it failed. */
-function StepLine({ step }: { step: StepGroup }) {
+/**
+ * One step: its title, and the actions it took inside, open while it runs or after it failed
+ * (or always closed until the reader opens it, with `collapsed`).
+ */
+function StepLine({ step, collapsed }: { step: StepGroup; collapsed: boolean }) {
   const [open, setOpen] = useState<boolean>();
   const failed = step.actions.filter((a) => a.status === "failed").length;
   const line = (
@@ -158,7 +161,7 @@ function StepLine({ step }: { step: StepGroup }) {
   // The reader's click wins over the default.
   return (
     <TraceCollapsible
-      open={open ?? step.status !== undefined}
+      open={open ?? (!collapsed && step.status !== undefined)}
       onOpenChange={setOpen}
       className="animate-in fade-in slide-in-from-top-1 duration-500"
     >
@@ -198,13 +201,14 @@ function ActionLine({ action }: { action: AgentAction }) {
 
 /**
  * An agent run as a shadcn Trace: the steps it has reached so far, one after another, each with
- * the concrete actions it took inside.
+ * the concrete actions it took inside. With `collapsed`, the steps' actions stay closed until the
+ * reader opens them, even while a step runs.
  */
-export function AgentTrace({ run }: { run: TracedRun }) {
+export function AgentTrace({ run, collapsed = false }: { run: TracedRun; collapsed?: boolean }) {
   return (
     <Trace aria-label="Steps" aria-live="polite">
       {stepGroups(run).map((step) => (
-        <StepLine key={step.key} step={step} />
+        <StepLine key={step.key} step={step} collapsed={collapsed} />
       ))}
     </Trace>
   );

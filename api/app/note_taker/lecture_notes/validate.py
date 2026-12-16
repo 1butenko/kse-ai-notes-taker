@@ -10,6 +10,7 @@ sandboxed iframe. Nothing in it may run on the server, read files, or reach outs
 - images: the note's own SVG assets, which are parsed and checked element by element, or
   `https://` images on the web (hot-linked) whose caption links their source;
 - one `.hook` div (the opening motivation), before the first section heading;
+- `.quiz` divs of `.question` divs, each with one list of choices and one `[...]{.correct}`;
 - links only http(s), mailto and in-page anchors;
 - OJS cells without network, storage or frame access (the sandbox and CSP contain the rest).
 
@@ -23,6 +24,7 @@ from dataclasses import dataclass
 from urllib.parse import unquote
 from xml.etree import ElementTree
 
+from app.note_taker.lecture_notes.answers import AnswerError, parse_answer
 from app.note_taker.lecture_notes.svg_layout import overlap_issues
 
 MAX_BODY_BYTES = 300_000
@@ -31,8 +33,11 @@ MAX_BODY_BYTES = 300_000
 MAX_LINE_CHARS = 5_000
 MAX_ASSET_BYTES = 200_000
 MAX_DIAGRAMS = 20
-MAX_OJS_CELLS = 6
+# Three explorers of a graph, its toggles and its live caption.
+MAX_OJS_CELLS = 9
 MAX_WEB_IMAGES = 6
+MAX_QUIZ_QUESTIONS = 6
+MAX_CHOICES = 6
 TAG_NAME = re.compile(r"</?([A-Za-z][\w-]*)")
 ASSET_NAME = re.compile(r"^assets/[a-z0-9][a-z0-9-]{0,60}\.svg$")
 
@@ -59,6 +64,15 @@ CLASSES = {
     "callout-caution",
     "learning-goals",
     "hook",
+    "quiz",
+    "question",
+    "explanation",
+    "correct",
+    "steps",
+    "try-it",
+    "solution",
+    "summary",
+    "test-yourself",
     "panel-tabset",
     "panel-sidebar",
     "panel-fill",
@@ -112,6 +126,7 @@ ATTRIBUTES = {
     "layout-valign",
     "tbl-colwidths",
     "group",
+    "answer",
 }
 INLINE_HTML = {"kbd", "sub", "sup", "br", "details", "summary"}
 
@@ -156,6 +171,10 @@ OJS_FORBIDDEN = re.compile(
     r"\bimport\b[^;\n]*\bfrom\s*['\"]|document\.(?:write|domain|location)|window\.location|"
     r"\blocation\s*\.|\bhttps?://",
 )
+# A `$` that does not open a template-literal placeholder (`${...}`) is TeX that never renders.
+OJS_TEX = re.compile(r"\$(?!\{)")
+# A file name in the text: readings are cited by number, never named by file.
+FILE_NAME = re.compile(r"\w\.(?:pdf|docx?|pptx?|xlsx?|qmd)\b", re.I)
 MERMAID_FORBIDDEN = re.compile(r"^\s*(?:click\b|%%\{)", re.M)
 DOT_FORBIDDEN = re.compile(r"\b(?:image|imagepath|shapefile|fontpath|fontnames)\s*=", re.I)
 MATH_FORBIDDEN = re.compile(r"\\(?:input|include|href|url|require|unicode|class|cssId|style)\b")
@@ -306,6 +325,14 @@ def cell_issues(kind: str, start: int, lines: list[str]) -> list[Issue]:
             continue
         code.append(raw)
     body = "\n".join(code)
+    if kind == "ojs" and OJS_TEX.search(body):
+        issues.append(
+            Issue(
+                start,
+                "no TeX ($...$) in a graph or its text: OJS output is not typeset. Write math in "
+                "Unicode: x², −1, ≠, ≤, √2, π",
+            )
+        )
     pattern = {"ojs": OJS_FORBIDDEN, "mermaid": MERMAID_FORBIDDEN, "dot": DOT_FORBIDDEN}[kind]
     if match := pattern.search(body):
         what = match.group(0).strip()
@@ -417,9 +444,356 @@ def validate_body(
     if web > MAX_WEB_IMAGES:
         issues.append(Issue(0, f"at most {MAX_WEB_IMAGES} images from the web per note"))
 
+    issues += quiz_issues(lines)
+    issues += block_issues(lines)
+    issues += ojs_order_issues(lines)
+    issues += file_name_issues(lines)
     for name, data in assets.items():
         issues += [Issue(0, f"{name}: {problem}") for problem in svg_issues(name, data)]
     return issues
+
+
+CHOICE = re.compile(r"^(?:[-*+]|\d+[.)])\s(.*)$")
+CODE_FENCE = re.compile(r"(`{3,}|~{3,})(.*)")
+
+
+def div_fence(line: str) -> str | None:
+    """The info of a `:::` div fence (`{.quiz}` in `::: {.quiz} :::`), "" when it closes a div,
+    None when the line is no fence. String methods, not a regex: no slow backtracking."""
+    if not line.startswith(":::"):
+        return None
+    return line.lstrip(":").strip().rstrip(":").rstrip()
+
+
+def code_fence(line: str) -> re.Match[str] | None:
+    """A code fence (``` or ~~~) after any indent: its marker in [1], the rest in [2]."""
+    return CODE_FENCE.match(line.lstrip())
+
+
+# What a quiz may not hold: citations and cross-references (@key), footnotes ([^1], ^[...]) and
+# links. A citation also pulls the quiz out of the text column (Quarto widens its parent).
+QUIZ_REFERENCE = re.compile(r"(?<![\w.])@[A-Za-z_]|\[\^|\^\[|\]\(|<(?:https?|mailto):|https?://")
+
+
+def div_classes(info: str) -> set[str]:
+    """The classes of a div fence's info: `{.quiz}`, `.quiz` or a bare `quiz`."""
+    info = info.strip()
+    if info.startswith("{") and info.endswith("}"):
+        info = info[1:-1]
+    found = re.findall(r"(?:^|\s)\.([\w-]+)", info)
+    return set(found) if found else ({info} if re.fullmatch(r"[\w-]+", info) else set())
+
+
+def quiz_issues(lines: list[str]) -> list[Issue]:
+    """A `.quiz` holds only `.question` divs (1 to 6); a question is its text, one list of 2 to 6
+    choices with exactly one `[...]{.correct}`, and an optional `.explanation` div. Nothing in a
+    quiz cites, links or has a footnote."""
+    issues: list[Issue] = []
+    stack: list[set[str]] = []
+    fence: str | None = None
+    quiz: dict | None = None  # {"line", "questions"}
+    question: dict | None = None  # {"line", "choices", "correct", "lists", "in_list"}
+
+    def close_question() -> None:
+        if not question:
+            return
+        where = question["line"]
+        if question["lists"] != 1:
+            issues.append(Issue(where, "a .question needs exactly one list: its choices"))
+        if not 2 <= question["choices"] <= MAX_CHOICES:
+            issues.append(Issue(where, f"a .question needs 2 to {MAX_CHOICES} choices"))
+        if question["correct"] != 1:
+            issues.append(
+                Issue(where, "mark exactly one choice of a .question as [the choice]{.correct}")
+            )
+
+    for number, line in enumerate(lines, start=1):
+        code = code_fence(line)
+        if fence:
+            if code and code[1][0] == fence[0] and len(code[1]) >= len(fence):
+                fence = None
+            continue
+        if code:
+            fence = code[1]
+            continue
+
+        div = div_fence(line)
+        if div:
+            classes = div_classes(div)
+            inside = stack[-1] if stack else set()
+            if "quiz" in classes:
+                if quiz:
+                    issues.append(Issue(number, "a .quiz cannot hold another .quiz"))
+                quiz = {"line": number, "questions": 0}
+            elif "question" in classes:
+                if "quiz" not in inside:
+                    issues.append(Issue(number, "a .question goes directly inside a .quiz"))
+                else:
+                    quiz["questions"] += 1  # type: ignore[index]
+                question = {
+                    "line": number,
+                    "choices": 0,
+                    "correct": 0,
+                    "lists": 0,
+                    "in_list": False,
+                }
+            elif "explanation" in classes:
+                if "question" not in inside:
+                    issues.append(Issue(number, "an .explanation goes inside a .question"))
+            elif "quiz" in inside:
+                issues.append(Issue(number, "a .quiz holds only .question divs"))
+            stack.append(classes)
+            continue
+        if div is not None:
+            closed = stack.pop() if stack else set()
+            if "question" in closed:
+                close_question()
+                question = None
+            elif "quiz" in closed and quiz:
+                if not 1 <= quiz["questions"] <= MAX_QUIZ_QUESTIONS:
+                    issues.append(
+                        Issue(quiz["line"], f"a .quiz needs 1 to {MAX_QUIZ_QUESTIONS} questions")
+                    )
+                quiz = None
+            continue
+
+        top = stack[-1] if stack else set()
+        if any(classes & {"quiz", "try-it"} for classes in stack) and QUIZ_REFERENCE.search(
+            strip_inline(line)
+        ):
+            issues.append(
+                Issue(
+                    number,
+                    "no citations, cross-references, footnotes or links in a .quiz or .try-it: "
+                    "write the task, question, choices and explanation as plain text, and cite in "
+                    "the text above it",
+                )
+            )
+        if "quiz" in top and line.strip():
+            issues.append(Issue(number, "a .quiz holds only .question divs; move this into one"))
+        if "question" in top and question is not None and paragraph_end(lines, number):
+            text = CHOICE.match(line)
+            if ends_with_period(text[1] if text else line):
+                issues.append(
+                    Issue(
+                        number,
+                        "a question or choice never ends with a period, not even after math: "
+                        "drop the final '.'",
+                    )
+                )
+        if "question" in top and question is not None:
+            choice = CHOICE.match(line)
+            if choice:
+                if not question["in_list"]:
+                    question["lists"] += 1
+                    question["in_list"] = True
+                question["choices"] += 1
+                question["correct"] += "{.correct}" in choice[1]
+            elif line.strip() and not line.startswith((" ", "\t")):
+                question["in_list"] = False
+        elif "{.correct}" in line:
+            issues.append(Issue(number, "[...]{.correct} marks a choice in a .question's list"))
+    return issues
+
+
+def walk(lines: list[str]):
+    """Each line outside fenced code as (number, line, stack, div): `stack` holds the classes of
+    the open divs (outermost first) before this line; `div` is the fence's (classes, info) when
+    the line opens a div, ("close", "") when it closes one, else None."""
+    stack: list[set[str]] = []
+    fence: str | None = None
+    for number, line in enumerate(lines, start=1):
+        code = code_fence(line)
+        if fence:
+            if code and code[1][0] == fence[0] and len(code[1]) >= len(fence):
+                fence = None
+            continue
+        if code:
+            fence = code[1]
+            continue
+        div = div_fence(line)
+        before = list(stack)
+        if div:
+            stack.append(div_classes(div))
+            yield number, line, before, (stack[-1], div)
+        elif div is not None:
+            if stack:
+                stack.pop()
+            yield number, line, before, ("close", "")
+        else:
+            yield number, line, before, None
+
+
+ORDERED_ITEM = re.compile(r"^\d+[.)]\s+\S")
+ANSWER = re.compile(r"""\banswer\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+?))\s*[}\s]""")
+
+
+def block_issues(lines: list[str]) -> list[Issue]:
+    """`.steps` is one ordered list of steps; a `.try-it` has an `answer=` the page can check
+    and exactly one `.solution`; a `.solution` goes only in a `.try-it`; `answer=` only on a
+    `.try-it`."""
+    issues: list[Issue] = []
+    steps: list[dict] = []  # open .steps: {"line", "items"}
+    tries: list[dict] = []  # open .try-it: {"line", "solutions"}
+    for number, line, stack, div in walk(lines):
+        top = stack[-1] if stack else set()
+        if div and div[0] != "close":
+            classes, info = div
+            has_answer = re.search(r"\banswer\s*=", info) is not None
+            if has_answer and "try-it" not in classes:
+                issues.append(Issue(number, "answer= goes only on a .try-it"))
+            if "try-it" in classes:
+                found = ANSWER.search(info + " ")
+                if not found:
+                    issues.append(
+                        Issue(number, 'a .try-it needs its answer: ::: {.try-it answer="2; 5"}')
+                    )
+                else:
+                    try:
+                        parse_answer(next(g for g in found.groups() if g is not None))
+                    except AnswerError as error:
+                        issues.append(
+                            Issue(
+                                number,
+                                f"the .try-it answer cannot be checked ({error}); use numbers or "
+                                "expressions such as 1/2, \\frac{1}{2}, 2\\sqrt{3}, \\pi/4, "
+                                "separated by ;",
+                            )
+                        )
+                tries.append({"line": number, "solutions": 0, "classes": classes})
+            if "solution" in classes:
+                if "try-it" not in top:
+                    issues.append(Issue(number, "a .solution goes directly inside a .try-it"))
+                elif tries:
+                    tries[-1]["solutions"] += 1
+            if "steps" in classes:
+                steps.append({"line": number, "items": 0, "classes": classes})
+            elif "steps" in top:
+                issues.append(Issue(number, "a .steps holds only its numbered list"))
+            continue
+        if div:  # a closing fence: which div ends is the last one opened
+            closing = stack[-1] if stack else set()
+            if "steps" in closing and steps:
+                block = steps.pop()
+                if block["items"] < 2:
+                    issues.append(
+                        Issue(block["line"], "a .steps needs a numbered list of 2 or more steps")
+                    )
+            if "try-it" in closing and tries:
+                block = tries.pop()
+                if block["solutions"] != 1:
+                    issues.append(Issue(block["line"], "a .try-it needs exactly one .solution div"))
+            continue
+        if "steps" in top and steps and line.strip():
+            if ORDERED_ITEM.match(line):
+                steps[-1]["items"] += 1
+            elif not line.startswith((" ", "\t")):
+                issues.append(
+                    Issue(
+                        number,
+                        "a .steps holds only a numbered list (1. **Title.** why, then the "
+                        "formula indented under it)",
+                    )
+                )
+    return issues
+
+
+def is_graph(cell: dict) -> bool:
+    """An {ojs} cell that draws: a Plot, or a cell with a `fig-` label."""
+    return "Plot." in cell["text"] or re.search(r"//\|\s*label:\s*fig-", cell["text"]) is not None
+
+
+def is_control(cell: dict) -> bool:
+    """An {ojs} cell that only defines an input (`viewof`) and draws nothing."""
+    return re.search(r"^\s*viewof\b", cell["text"], re.M) is not None and not is_graph(cell)
+
+
+def ojs_order_issues(lines: list[str]) -> list[Issue]:
+    """In each run of {ojs} cells with nothing but blank lines between them, the graph comes
+    first: a control cell (`viewof` without a Plot) may not come before the run's first graph
+    (a cell that draws a Plot or has a `fig-` label)."""
+    issues: list[Issue] = []
+    runs: list[list[dict]] = []
+    cell: dict | None = None
+    last_end = -2
+    fence: str | None = None
+    for number, line in enumerate(lines, start=1):
+        code = code_fence(line)
+        if fence:
+            closes = code and code[1][0] == fence[0] and len(code[1]) >= len(fence)
+            if closes and not code[2].strip():
+                if cell is not None:
+                    gap = lines[last_end : cell["line"] - 1] if last_end >= 0 else ["x"]
+                    if runs and all(not g.strip() for g in gap):
+                        runs[-1].append(cell)
+                    else:
+                        runs.append([cell])
+                    last_end = number
+                fence, cell = None, None
+            elif cell is not None:
+                cell["text"] += line + "\n"
+            continue
+        if code:
+            fence = code[1]
+            if re.fullmatch(r"\{\s*ojs\s*\}", code[2].strip()):
+                cell = {"line": number, "text": ""}
+    for run in runs:
+        graphs = [i for i, c in enumerate(run) if is_graph(c)]
+        if not graphs:
+            continue
+        for c in run[: graphs[0]]:
+            if is_control(c):
+                issues.append(
+                    Issue(
+                        c["line"],
+                        "the graph comes first: move this control cell below the graph it drives",
+                    )
+                )
+    return issues
+
+
+def file_name_issues(lines: list[str], names: tuple[str, ...] = ()) -> list[Issue]:
+    """No file names in the text (outside code and web links): readings are cited by number.
+    `names`: the lecture's reading files, also refused without their extension."""
+    issues: list[Issue] = []
+    stems = [n.lower() for n in names if len(n) >= 4]
+    for number, line, _, div in walk(lines):
+        if div:
+            continue
+        prose = re.sub(r"https?://\S+", " ", strip_inline(line))
+        lowered = prose.lower()
+        if FILE_NAME.search(prose) or any(stem in lowered for stem in stems):
+            issues.append(
+                Issue(
+                    number,
+                    "no file names in the note: cite the reading as [@r1, p. 3], which shows as "
+                    "a small number",
+                )
+            )
+    return issues
+
+
+def paragraph_end(lines: list[str], number: int) -> bool:
+    """Whether line `number` (1-based) ends its paragraph or list item: the next line is blank, a
+    new list item, a div fence or the end."""
+    if not lines[number - 1].strip():
+        return False
+    if number >= len(lines):
+        return True
+    following = lines[number]
+    return (
+        not following.strip()
+        or CHOICE.match(following) is not None
+        or following.lstrip().startswith(":::")
+    )
+
+
+def ends_with_period(text: str) -> bool:
+    """`text.`, `$x$.` or `$x.$`, also inside the `[...]{.correct}` span."""
+    text = text.rstrip()
+    text = text.removesuffix("]{.correct}").rstrip()
+    text = text.rstrip("$").rstrip()
+    return text.endswith(".") and not text.endswith("..")
 
 
 def is_hook(stripped: str) -> bool:

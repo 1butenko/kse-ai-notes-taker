@@ -1,0 +1,44 @@
+::: {.hook}
+Two curves, one question. Only one of them is allowed to call itself $y = f(x)$.
+Look closely, then choose.
+
+```{ojs}
+//| echo: false
+//| fig-alt: "Graph A is the parabola y = x squared; graph B is the sideways parabola x = y squared."
+{
+  const t = d3.range(-2, 2.001, 0.05);
+  const curves = [
+    ...t.map((x) => ({graph: "A", x, y: x * x})),
+    ...t.map((y) => ({graph: "B", x: y * y, y}))
+  ];
+  const ruler = pick ? [{graph: "A", x: 1}, {graph: "B", x: 1}] : [];
+  const hits = pick ? [{graph: "A", x: 1, y: 1}, {graph: "B", x: 1, y: 1}, {graph: "B", x: 1, y: -1}] : [];
+  return Plot.plot({
+    height: 260, grid: true,
+    fx: {label: null}, x: {domain: [-3, 4]}, y: {domain: [-3, 4]},
+    marks: [
+      Plot.ruleX([0]), Plot.ruleY([0]),
+      Plot.line(curves, {fx: "graph", x: "x", y: "y", stroke: "steelblue", strokeWidth: 2}),
+      Plot.ruleX(ruler, {fx: "graph", x: "x", stroke: "seagreen", strokeDasharray: "4 3"}),
+      Plot.dot(hits, {fx: "graph", x: "x", y: "y", fill: "seagreen", r: 5})
+    ]
+  });
+}
+```
+
+```{ojs}
+//| echo: false
+viewof pick = Inputs.radio(["A", "B"], {label: "Which graph is y = f(x)?"})
+```
+
+```{ojs}
+//| echo: false
+pick === null
+  ? md`*Choose A or B, and a green vertical line will test both graphs.*`
+  : md`${pick === "A" ? "**Right.**" : "**Not quite.**"} At *x* = 1, graph A gives one output,
+*y* = 1. Graph B gives two, *y* = 1 and *y* = −1. A function gives every input exactly one output.`
+```
+
+That one rule decides which rules are functions. This lecture asks: when is a rule a function,
+and what do its domain, range and graph show you?
+:::

@@ -117,7 +117,11 @@ export function NotificationsBell() {
             </EmptyHeader>
           </Empty>
         ) : (
-          <ScrollArea className="max-h-96">
+          <ScrollArea
+            // The cap goes on the viewport: its height is a percentage, so a capped root alone
+            // lets it grow with the list and never scroll.
+            className="*:data-[slot=scroll-area-viewport]:max-h-96"
+          >
             <ItemGroup className="p-1">
               {items.map((item) => {
                 const Icon = ICONS[item.kind];

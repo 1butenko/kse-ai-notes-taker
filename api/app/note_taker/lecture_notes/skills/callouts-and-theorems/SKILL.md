@@ -14,7 +14,7 @@ Quarto docs: Callout Blocks (quarto.org/docs/authoring/callouts.html), Theorems 
 |------|-----------|
 | `callout-note` | Objectives (with `.learning-goals`, see `lecture-notes-structure`), context, "in other words" restatements |
 | `callout-tip` | Intuition, memory aids, shortcuts, a worked example's key move |
-| `callout-important` | The summary, a result students must remember |
+| `callout-important` | The summary (with `.summary`, see `lecture-notes-structure`), a result students must remember |
 | `callout-warning` | Common mistakes and misconceptions |
 | `callout-caution` | Conditions that must hold (a theorem fails without them) |
 

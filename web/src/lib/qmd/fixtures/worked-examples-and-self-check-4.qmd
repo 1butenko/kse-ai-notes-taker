@@ -1,0 +1,34 @@
+## Roots of a quadratic
+
+::: {.steps}
+1. **Factor.** Look for two numbers that multiply to 10 and add to 7.
+
+   $$x^2 - 7x + 10 = (x - 2)(x - 5)$$
+2. **Set each factor to zero.** A product is zero only when a factor is.
+
+   $$x = 2 \quad\text{or}\quad x = 5$$
+:::
+
+::: {.try-it answer="2; 5"}
+Find both roots of $x^2 - 7x + 10 = 0$.
+
+::: {.solution}
+::: {.steps}
+1. **Factor.** Two numbers that multiply to 10 and add to 7.
+
+   $$(x - 2)(x - 5) = 0$$
+2. **Solve.** A product is zero only when a factor is.
+
+   $$x = 2 \quad\text{or}\quad x = 5$$
+:::
+:::
+:::
+
+## Summary {.unnumbered}
+
+::: {.callout-important .summary title="Summary"}
+- **Roots**\
+  The values of $x$ that make the quadratic zero.
+- **Factoring**\
+  Writing the quadratic as a product of two linear factors.
+:::

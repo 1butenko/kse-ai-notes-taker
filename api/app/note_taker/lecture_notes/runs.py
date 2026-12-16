@@ -16,7 +16,7 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
-from app import db, schedule, storage
+from app import db, schedule, storage, team
 from app.note_taker.progress import Progress
 
 STALE_AFTER = timedelta(minutes=45)
@@ -185,6 +185,8 @@ def execute_run(
             bundle = load_lecture(
                 settings.uploads_dir, course, session_id, settings.lecture_notes_max_chars
             )
+            bundle.lecturer = team.lecturer_name(course)
+            bundle.web_url = settings.public_web_url
             if not bundle.readings:
                 raise ValueError("None of this lecture's readings has text the agent can read")
             action.detail = f"{len(bundle.readings)} reading(s)"

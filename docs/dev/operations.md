@@ -43,6 +43,7 @@ Defined in [.env.example](../../.env.example); the real values live in `.env`.
 | Group | Variables |
 |---|---|
 | API | `API_PORT`, `PUBLIC_API_URL` (absolute base for links in downloaded notes, including any path prefix) |
+| Worker | `PUBLIC_WEB_URL` (the web app's address; lecture notes link their sources to `<web>/api/files?path=…`; empty: plain-text sources) |
 | Moodle | `MOODLE_URL`, `MOODLE_TOKEN` |
 | Models | `OPENROUTER_API_KEY` (optional; without it syllabus transcription is off), `NOTE_TAKER_MODEL` |
 | Sign-in | `API_AUTH_SECRET` (same value for web, api and worker), `PLATFORM_ADMINS` (JSON list of admin emails), `OPEN_COURSE_ACCESS` (test servers only: everyone is an admin), `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_ALLOWED_DOMAINS` |
