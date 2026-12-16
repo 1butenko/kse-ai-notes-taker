@@ -66,6 +66,7 @@ To run without Docker you also need:
    | `OPENROUTER_API_KEY` | no |                              | Enables syllabus transcription via [OpenRouter](https://openrouter.ai) |
    | `OPENROUTER_MODEL` | no  | `google/gemini-3.1-flash-lite` | Model used for transcription           |
    | `PUBLIC_API_URL` | no | `http://localhost:8000` | Absolute API base for links inside downloaded PDF/DOCX notes; include any deployment path prefix, no credentials, query or fragment |
+   | `PUBLIC_WEB_URL` | no | `http://localhost:3000` in `.env.example` | The web app's address: lecture notes link their sources to the course files in its viewer. Empty: sources are plain text |
 
    The API reads these from the root `.env` (compose passes it to the container). It refuses to start if `MOODLE_URL` or `MOODLE_TOKEN` is missing. Never commit `.env`.
 
