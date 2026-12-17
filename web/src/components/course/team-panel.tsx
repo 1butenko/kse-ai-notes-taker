@@ -419,6 +419,8 @@ export function describeEvent(event: CourseEvent): string {
       return `made ${String(d.email)} the lecturer`;
     case "course_started_over":
       return "started the course over";
+    case "notebook_imported":
+      return "imported the materials into NotebookLM";
     default:
       return event.kind;
   }
