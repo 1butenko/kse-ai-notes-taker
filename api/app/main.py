@@ -1,9 +1,11 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import notebooklm as notebooklm_imports
 from app.auth import current_principal, owned_course
 from app.config import get_settings
 from app.routers import (
@@ -13,6 +15,7 @@ from app.routers import (
     courses,
     files,
     lecture_notes,
+    notebooklm,
     plans,
     schedule,
     syllabus,
@@ -26,6 +29,11 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings.uploads_dir.mkdir(parents=True, exist_ok=True)
+    if settings.notebooklm_ready:
+        try:
+            await asyncio.to_thread(notebooklm_imports.interrupt_running)
+        except Exception as error:  # noqa: BLE001 - startup must not fail on this
+            print(f"Couldn't settle NotebookLM imports: {error!r}")
     yield
 
 
@@ -81,6 +89,7 @@ app.include_router(agent.router, dependencies=own_course)
 app.include_router(lecture_notes.router, dependencies=signed_in)
 app.include_router(team.router, dependencies=signed_in)
 app.include_router(schedule.router, dependencies=signed_in)
+app.include_router(notebooklm.router, dependencies=signed_in)
 # Published lecture-notes pages are public (an unguessable run id), for the sandboxed iframe.
 app.include_router(lecture_notes.site_router)
 
