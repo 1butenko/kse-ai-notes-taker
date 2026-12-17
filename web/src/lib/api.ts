@@ -276,7 +276,8 @@ export type CourseEvent = {
     | "member_added"
     | "member_removed"
     | "lecturer_changed"
-    | "course_started_over";
+    | "course_started_over"
+    | "notebook_imported";
   details: Record<string, unknown>;
   at: string;
   /** null: the worker, or something that happened before the log existed. */
@@ -744,17 +745,96 @@ export function disconnectHub(): Promise<{ connected: boolean }> {
   return request("/hub/connection", { method: "DELETE" });
 }
 
+// NotebookLM (`/notebooklm`): import a course's syllabus and readings into a notebook in the
+// teacher's personal Google account. Off unless the API's NOTEBOOKLM_ENABLED is set.
+
+export type NotebookStatus = {
+  /** The import is turned on in the API; when false the button only opens NotebookLM. */
+  enabled: boolean;
+  connected: boolean;
+  /** The connected Google account. */
+  email: string | null;
+};
+
+export type NotebookImport = {
+  id: string;
+  /** `notebooks/<id>`, once created. */
+  notebook: string | null;
+  status: "running" | "succeeded" | "failed";
+  total: number;
+  added: number;
+  unchanged: number;
+  /** Files NotebookLM can't take, or that failed to upload. */
+  skipped: { path: string; reason: string }[];
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+};
+
+export function getNotebookStatus(): Promise<NotebookStatus> {
+  return request("/notebooklm/status", { cache: "no-store" });
+}
+
+/** Where to send the teacher to connect Google; Google returns them to `/notebooklm/callback`. */
+export function authorizeNotebook(): Promise<{ url: string }> {
+  return request("/notebooklm/authorize", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ redirect_uri: `${window.location.origin}/notebooklm/callback` }),
+  });
+}
+
+/** `course`: where the teacher connected from, which the "connected" notification links to. */
+export function finishNotebookAuthorization(
+  code: string,
+  state: string,
+  course: string,
+): Promise<NotebookStatus> {
+  return request("/notebooklm/callback", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, state, course }),
+  });
+}
+
+export function disconnectNotebook(): Promise<NotebookStatus> {
+  return request("/notebooklm/connection", { method: "DELETE" });
+}
+
+/** The teacher's latest import of this course, or null. */
+export function getNotebookImport(course: string): Promise<NotebookImport | null> {
+  return request(`/notebooklm/${encodeURIComponent(course)}/import`, { cache: "no-store" });
+}
+
+export function startNotebookImport(course: string): Promise<NotebookImport> {
+  return request(`/notebooklm/${encodeURIComponent(course)}/import`, { method: "POST" });
+}
+
 export type AppNotification = {
   id: string;
   course_key: string;
   session_id: string | null;
   run_id: string | null;
-  kind: "notes_ready" | "notes_failed" | "skipped";
+  kind:
+    | "notes_ready"
+    | "notes_failed"
+    | "skipped"
+    | "notebook_connected"
+    | "notebook_import_started"
+    | "notebook_imported"
+    | "notebook_import_failed";
   title: string;
   detail: string;
   created_at: string;
   read_at: string | null;
 };
+
+/** Asks the bell to load now, so a notification the API just added shows its toast at once. */
+export function refreshNotifications() {
+  window.dispatchEvent(new Event(NOTIFICATIONS_REFRESH));
+}
+
+export const NOTIFICATIONS_REFRESH = "notifications:refresh";
 
 export function getNotifications(): Promise<AppNotification[]> {
   return request("/notifications", { cache: "no-store" });

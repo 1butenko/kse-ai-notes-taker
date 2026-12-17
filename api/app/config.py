@@ -58,6 +58,29 @@ class Settings(BaseSettings):
     member_email_domains: list[str] = ["kse.org.ua"]
     # KSE Hub's MCP server: teachers' timetables for scheduled generation (app/kse_hub.py).
     kse_hub_url: str = "https://api.kse.today/mcp"
+    # Import a course's materials into NotebookLM (app/notebooklm.py), off by default: Google's
+    # Notebook API is a preview for personal Google accounts only. Needs a Google Cloud project
+    # with notebook.googleapis.com enabled and a Web OAuth client whose redirect URI is
+    # <web origin>/notebooklm/callback.
+    notebooklm_enabled: bool = False
+    google_notebook_client_id: str = ""
+    google_notebook_client_secret: str = ""
+    # Optional quota project (the x-goog-user-project header). Leave empty: calls made with this
+    # app's OAuth client count against the client's project, and the header would need every
+    # teacher's account to hold serviceusage.services.use on the project.
+    google_notebook_project: str = ""
+    notebook_api_url: str = "https://notebook.googleapis.com"
+    # Let Google Workspace accounts (such as @kse.org.ua) connect: turn on once the API supports
+    # them; until then it answers 403 WORKSPACE_ACCOUNT_NOT_SUPPORTED.
+    notebooklm_workspace_accounts: bool = False
+
+    @property
+    def notebooklm_ready(self) -> bool:
+        return bool(
+            self.notebooklm_enabled
+            and self.google_notebook_client_id
+            and self.google_notebook_client_secret
+        )
 
     def is_admin(self, email: str | None) -> bool:
         if self.open_course_access:
