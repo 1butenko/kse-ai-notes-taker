@@ -6,7 +6,8 @@ The web app (`web/`) is a Next.js App Router app with TypeScript, Tailwind and s
 
 | Path | What it holds |
 |---|---|
-| [src/auth.ts](../../web/src/auth.ts), [src/proxy.ts](../../web/src/proxy.ts) | Auth.js setup (`AUTH_ALLOWED_DOMAINS`); sends signed-out visitors to `/sign-in` |
+| [src/auth.ts](../../web/src/auth.ts), [src/proxy.ts](../../web/src/proxy.ts) | Auth.js setup (`AUTH_ALLOWED_DOMAINS`); sends signed-out visitors to `/sign-in` (skips `/api` and the MCP paths) |
+| [next.config.ts](../../web/next.config.ts) | `standalone` output; rewrites the KSE Courses MCP paths (`/mcp`, OAuth) to `MCP_ORIGIN` (default on Vercel production: the MCP's CloudFront URL). See [mcp.md](mcp.md) |
 | [src/lib/dal.ts](../../web/src/lib/dal.ts), [api-token.ts](../../web/src/lib/api-token.ts) | `verifySession`, and the signed API call from the server |
 | [src/app/api/[...path]/route.ts](../../web/src/app/api/%5B...path%5D/route.ts) | Browser door to the API: forwards `/api/*` with a short-lived token, streaming |
 | [src/lib/api.ts](../../web/src/lib/api.ts) | Typed API client, path helpers, `ApiError` (with `detail`) |

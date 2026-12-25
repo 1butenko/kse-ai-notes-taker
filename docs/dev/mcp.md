@@ -1,6 +1,6 @@
 # KSE Courses MCP
 
-Students and teachers connect their own Claude to their KSE courses. The server is [app/mcp_server/](../../api/app/mcp_server/). It runs as its own process: compose service `mcp`, same image as the api, local port `MCP_PORT` (8002). Claude connects to `<MCP_PUBLIC_URL>/mcp`.
+Students and teachers connect their own Claude to their KSE courses. The server is [app/mcp_server/](../../api/app/mcp_server/). It runs as its own process: compose service `mcp`, same image as the api, local port `MCP_PORT` (8002). Claude connects to `<MCP_PUBLIC_URL>/mcp`. The product is called **KSE Materials** (server title, consent and error pages with the KSE mark and a "Materials" pill); the MCP's internal server name is still `kse-courses`.
 
 ## Why not pass requests through to Moodle
 
@@ -65,6 +65,10 @@ The web shows it as the **Claude for students** block under scheduled notes (`we
 **Production.** `compose.prod.yaml` runs `mcp` on port 8002. Point a CloudFront distribution (or a behavior on its own host name) at that port, with caching off and the `Authorization` header forwarded. Allow 8002 from CloudFront's prefix list in the security group. Then set:
 - `MCP_PUBLIC_URL=https://<that host>`;
 - `MCP_ALLOWED_HOSTS` if the Host header CloudFront forwards differs.
+
+## Served under the web's address
+
+The web app forwards the MCP so Claude can connect to `https://<web>/mcp` (for example `kse-notes.vercel.app`). [web/next.config.ts](../../web/next.config.ts) adds `beforeFiles` rewrites to `MCP_ORIGIN` for `/mcp`, `/authorize`, `/token`, `/register`, `/revoke`, `/oauth/*`, `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource/*` (OAuth discovery must sit at the host's root). On Vercel production `MCP_ORIGIN` defaults to the MCP's CloudFront origin; elsewhere set it, or leave it empty for no forwarding. [web/src/proxy.ts](../../web/src/proxy.ts) skips these paths, because the MCP signs people in itself. In this setup `MCP_PUBLIC_URL` is the web's address, and the Google redirect is `<MCP_PUBLIC_URL>/oauth/google/callback`.
 
 ## Not built yet
 
