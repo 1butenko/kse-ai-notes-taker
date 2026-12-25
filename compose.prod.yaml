@@ -35,6 +35,31 @@ services:
         max-size: 20m
         max-file: "5"
 
+  # KSE Courses MCP (app/mcp_server), same image as the api. CloudFront forwards the MCP's
+  # host (MCP_PUBLIC_URL, no path) to port 8002 here; see docs/dev/mcp.md.
+  mcp:
+    image: ghcr.io/1butenko/kse-notes-api:${IMAGE_TAG:-local}
+    build:
+      context: ./api
+      target: prod
+    command: ["uvicorn", "--factory", "app.mcp_server.server:create_app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    ports:
+      - "8002:8000"
+    env_file: .env
+    environment:
+      ENVIRONMENT: production
+      GIT_SHA: ${GIT_SHA:-}
+      UPLOADS_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    logging: *logging
+
   # Owns OpenRouter and Quarto; runs the AI Note Taker. Internal only.
   worker:
     image: ghcr.io/1butenko/kse-notes-worker:${IMAGE_TAG:-local}
