@@ -28,6 +28,7 @@ EventKind = Literal[
     "member_removed",
     "lecturer_changed",
     "course_started_over",
+    "notebook_imported",
     "student_ai_access_changed",
 ]
 

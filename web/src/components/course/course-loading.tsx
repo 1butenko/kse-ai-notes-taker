@@ -40,11 +40,13 @@ function SectionSkeleton({ title }: { title: string }) {
   );
 }
 
-/** The right column while it loads: the materials panel (syllabus, materials, its button) and
- * the scheduled notes, each as a block of its own. */
+/** The right column while it loads: the NotebookLM button, the materials panel (syllabus,
+ * materials, its button) and the scheduled notes, each as a block of its own. */
 export function MaterialsSkeleton() {
   return (
     <div aria-hidden="true" className={`flex min-w-0 flex-col gap-4 lg:self-start ${LOADING_FADE}`}>
+      {/* As tall as NotebookLMButton: 0.875rem padding twice, a 17px line and its border. */}
+      <Skeleton className="h-[47px] w-full shrink-0 rounded-xl" />
       <div className={BLOCK}>
         <div className="border-b pb-4">
           <SectionSkeleton title="w-20" />

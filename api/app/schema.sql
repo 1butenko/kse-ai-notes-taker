@@ -245,7 +245,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     course_key text NOT NULL,
     session_id text,
     run_id     uuid REFERENCES lecture_note_runs (id) ON DELETE SET NULL,
-    kind       text NOT NULL CHECK (kind IN ('notes_ready', 'notes_failed', 'skipped')),
+    kind       text NOT NULL,
     title      text NOT NULL DEFAULT '',
     detail     text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -253,6 +253,13 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 
 CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, created_at DESC);
+
+-- Scheduled notes, plus the NotebookLM import's events (app/notebooklm.py).
+ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_kind_check;
+ALTER TABLE notifications ADD CONSTRAINT notifications_kind_check CHECK (kind IN (
+    'notes_ready', 'notes_failed', 'skipped',
+    'notebook_connected', 'notebook_import_started', 'notebook_imported', 'notebook_import_failed'
+));
 
 -- KSE Hub (api.kse.today/mcp) sign-in: OAuth with PKCE and dynamic client registration; each
 -- teacher connects once. Tokens are encrypted with a key derived from API_AUTH_SECRET.
@@ -280,6 +287,64 @@ CREATE TABLE IF NOT EXISTS hub_tokens (
     connected_at  timestamptz NOT NULL DEFAULT now()
 );
 
+-- NotebookLM (Google's Notebook API, app/notebooklm.py): a teacher connects a personal Google
+-- account once and imports a course's syllabus and readings into a notebook. Tokens are
+-- encrypted with a key derived from API_AUTH_SECRET.
+CREATE TABLE IF NOT EXISTS notebook_oauth_states (
+    state        text PRIMARY KEY,
+    user_id      uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    verifier     text NOT NULL,
+    redirect_uri text NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS notebook_tokens (
+    user_id       uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    -- The Google account connected, shown to the teacher.
+    email         text NOT NULL DEFAULT '',
+    access_token  text NOT NULL,
+    refresh_token text,
+    expires_at    timestamptz,
+    connected_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- One import of a course's files into the teacher's notebook (notebooks/<id>). Later imports
+-- reuse the notebook and add only new or changed files (notebook_sources).
+CREATE TABLE IF NOT EXISTS notebook_imports (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    course_id   uuid NOT NULL REFERENCES courses (id) ON DELETE CASCADE,
+    user_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    notebook    text,
+    -- running | succeeded | failed
+    status      text NOT NULL DEFAULT 'running',
+    total       integer NOT NULL DEFAULT 0,
+    added       integer NOT NULL DEFAULT 0,
+    unchanged   integer NOT NULL DEFAULT 0,
+    -- [{path, reason}]: files NotebookLM can't take (type, size) or that failed to upload.
+    skipped     jsonb NOT NULL DEFAULT '[]',
+    error       text,
+    started_at  timestamptz NOT NULL DEFAULT now(),
+    finished_at timestamptz
+);
+
+-- manual (the teacher) or auto (autosync, from the schedule tick).
+ALTER TABLE notebook_imports ADD COLUMN IF NOT EXISTS trigger text NOT NULL DEFAULT 'manual';
+
+CREATE INDEX IF NOT EXISTS notebook_imports_course_user_idx
+    ON notebook_imports (course_id, user_id, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS notebook_sources (
+    notebook  text NOT NULL,
+    path      text NOT NULL,
+    sha256    text NOT NULL,
+    source    text NOT NULL,
+    added_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (notebook, path)
+);
+
+-- A file's size and mtime, or the notes' run prefix: autosync compares it without reading the
+-- content. source '' marks a file Google refused, which autosync doesn't send again unchanged.
+ALTER TABLE notebook_sources ADD COLUMN IF NOT EXISTS version text NOT NULL DEFAULT '';
 -- KSE Courses MCP (app/mcp_server): Claude connects as an OAuth client; people sign in with their
 -- KSE Google account. Tokens and codes are stored as SHA-256 hashes, never in the clear.
 CREATE TABLE IF NOT EXISTS mcp_clients (

@@ -10,10 +10,10 @@ from datetime import datetime, timedelta
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, StringConstraints
 
-from app import db, kse_hub, schedule
+from app import db, kse_hub, notebooklm, schedule
 from app.auth import CurrentPrincipal, owned_course
 from app.config import Settings, get_settings
 from app.course import load_info
@@ -276,6 +276,8 @@ class TickResult(BaseModel):
     skipped: int = 0
     retried: int = 0
     failed: int = 0
+    # NotebookLM autosync imports started.
+    notebook_syncs: int = 0
 
 
 def settle_finished() -> None:
@@ -360,6 +362,7 @@ async def tick(
     settings: Annotated[Settings, Depends(get_settings)],
     worker: Annotated[WorkerClient, Depends(get_worker_client)],
     principal: CurrentPrincipal,
+    background: BackgroundTasks,
 ) -> TickResult:
     if principal.kind != "service":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the worker's clock can do this")
@@ -401,6 +404,16 @@ async def tick(
                 continue
             await asyncio.to_thread(mark, due, "started", None, run["id"])
             result.started += 1
+    if settings.notebooklm_ready:
+        # NotebookLM autosync: new or changed materials and notes go to the teachers' notebooks.
+        try:
+            syncs = await asyncio.to_thread(notebooklm.start_syncs, settings.uploads_dir)
+        except Exception as error:  # noqa: BLE001 - the schedule's work is done; report only
+            print(f"NotebookLM autosync failed: {error!r}")
+            syncs = []
+        if syncs:
+            background.add_task(notebooklm.run_imports, syncs)
+        result.notebook_syncs = len(syncs)
     return result
 
 

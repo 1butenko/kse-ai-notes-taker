@@ -21,6 +21,7 @@ import {
 } from "@/components/course/course-loading";
 import { LectureList } from "@/components/course/lecture-list";
 import { MaterialsPanel } from "@/components/course/materials-panel";
+import { NotebookLMButton } from "@/components/course/notebooklm-button";
 import { SchedulePanel } from "@/components/course/schedule-panel";
 import { StudentAIPanel } from "@/components/course/student-ai-panel";
 import { SetupReview } from "@/components/course/setup-review";
@@ -513,9 +514,10 @@ export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
       {loading && <MaterialsSkeleton />}
 
       {showMaterials && (
-        // The right column: the materials, then scheduled notes as a block of its own. On wide
+        // The right column: the NotebookLM button, the materials, then scheduled notes as a block of its own. On wide
         // screens it is as tall as its blocks, up to the window; past that each block scrolls inside.
         <div className="flex min-w-0 flex-col gap-4 lg:max-h-full lg:min-h-0 lg:self-start">
+          <NotebookLMButton course={course} className="shrink-0" />
           <MaterialsPanel
             plan={plan}
             courseId={courseId}

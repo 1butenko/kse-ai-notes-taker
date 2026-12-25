@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BellIcon, CircleAlertIcon, CircleCheckIcon, CircleSlashIcon } from "lucide-react";
+import {
+  BellIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CircleSlashIcon,
+  LinkIcon,
+  UploadIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -28,27 +35,42 @@ import {
   getNotifications,
   lecturePath,
   markNotificationsRead,
+  NOTIFICATIONS_REFRESH,
   visualNotesPath,
   type AppNotification,
 } from "@/lib/api";
 
 const POLL_MS = 60_000;
+// On the first load, unread notifications this new still get a toast: one the API added just
+// before the page loaded, such as "NotebookLM connected" on the way back from Google.
+const FRESH_MS = 20_000;
 
 const ICONS = {
   notes_ready: CircleCheckIcon,
   notes_failed: CircleAlertIcon,
   skipped: CircleSlashIcon,
+  notebook_connected: LinkIcon,
+  notebook_import_started: UploadIcon,
+  notebook_imported: CircleCheckIcon,
+  notebook_import_failed: CircleAlertIcon,
 };
 
+function toastFor(item: AppNotification) {
+  const show = item.kind.endsWith("failed") ? toast.error : toast;
+  show(item.title, item.detail ? { description: item.detail } : undefined);
+}
+
 function href(notification: AppNotification) {
+  if (!notification.course_key) return "/";
   if (!notification.session_id) return `/courses/${encodeURIComponent(notification.course_key)}`;
   return notification.kind === "notes_ready"
     ? visualNotesPath(notification.course_key, notification.session_id)
     : lecturePath(notification.course_key, notification.session_id);
 }
 
-/** In-app notifications: scheduled notes written, failed or skipped (app/schedule.py). Polled
- * once a minute; a new one also shows a toast. */
+/** In-app notifications: scheduled notes written, failed or skipped (app/schedule.py) and the
+ * NotebookLM import's steps (app/notebooklm.py). Polled once a minute and on
+ * `refreshNotifications()`; a new one also shows a toast. */
 export function NotificationsBell() {
   const [items, setItems] = useState<AppNotification[]>([]);
   const seen = useRef<Set<string> | null>(null);
@@ -56,11 +78,11 @@ export function NotificationsBell() {
   const load = useCallback(async () => {
     try {
       const found = await getNotifications();
-      // The first load only records what is there; later ones toast what is new.
-      if (seen.current) {
-        for (const item of found) {
-          if (!item.read_at && !seen.current.has(item.id)) toast(item.title);
-        }
+      // The first load toasts only what just arrived; later ones toast what is new.
+      const first = seen.current === null;
+      for (const item of found) {
+        if (item.read_at || seen.current?.has(item.id)) continue;
+        if (!first || Date.now() - new Date(item.created_at).getTime() < FRESH_MS) toastFor(item);
       }
       seen.current = new Set(found.map((item) => item.id));
       setItems(found);
@@ -73,9 +95,11 @@ export function NotificationsBell() {
     // Loaded on the next tick, not during the effect itself.
     const first = setTimeout(load, 0);
     const timer = setInterval(load, POLL_MS);
+    window.addEventListener(NOTIFICATIONS_REFRESH, load);
     return () => {
       clearTimeout(first);
       clearInterval(timer);
+      window.removeEventListener(NOTIFICATIONS_REFRESH, load);
     };
   }, [load]);
 
@@ -113,7 +137,7 @@ export function NotificationsBell() {
           <Empty className="py-8">
             <EmptyHeader>
               <EmptyTitle>Nothing yet</EmptyTitle>
-              <EmptyDescription>Scheduled notes will show up here.</EmptyDescription>
+              <EmptyDescription>Scheduled notes and NotebookLM imports show up here.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
