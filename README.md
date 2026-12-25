@@ -3,7 +3,7 @@
 <br />
 <div align="center">
   <a href="https://github.com/1butenko/kse-ai-notes-taker">
-    <img src="docs/images/logo.svg" alt="KSE Notes" height="100">
+    <img src="docs/images/logo.svg" alt="KSE Materials" height="100">
   </a>
 
   <h3 align="center">KSE AI Notetaker Platform</h3>

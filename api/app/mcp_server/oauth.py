@@ -337,26 +337,38 @@ class Provider:
 
 # The sign-in pages. Plain server-rendered HTML: they are part of the OAuth flow, not the web app.
 
+# The KSE mark (web/public/kse-logo.svg), inline: the page's CSP allows no external images.
+KSE_MARK = """<svg width="82" height="28" role="img" aria-label="Kyiv School of Economics" viewBox="41 41 229 78" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M120.812 75.7037C120.812 81.5739 125.594 86.3578 131.462 86.3578H176.456V105.386H134.722V99.0798H120.809V118.108H179.824C182.649 118.108 185.259 117.021 187.323 114.953C189.28 112.996 190.366 110.277 190.366 107.451V84.4001C190.366 78.5299 185.584 73.746 179.824 73.746H134.719V54.7181H176.453V61.024H190.366V41.9961H131.459C125.591 41.9961 120.809 46.78 120.809 52.6502V75.701L120.812 75.7037Z" fill="#05006B"/><path d="M41.981 118.108H55.8913V86.3578H71.651L96.3213 118.108H111.538V105.386H103.388L83.7173 80.0519L103.388 54.7181H111.538V41.9961H96.3213L71.651 73.746H55.8913V41.9961H41.981V118.105V118.108Z" fill="#05006B"/><path d="M199.645 65.2647C199.645 72.1137 203.013 77.2257 206.602 80.0519C203.016 82.7705 199.645 87.99 199.645 94.8391V118.108H269.202V99.0798H255.289V105.386H213.555V94.2959C213.555 89.9477 217.034 86.3578 221.38 86.3578H241.379V73.746H221.38C217.034 73.746 213.555 70.2663 213.555 65.9181V54.7181H255.289V61.024H269.202V41.9961H199.645V65.2647Z" fill="#05006B"/></svg>"""  # noqa: E501
+
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title}</title>
+<title>{title} · KSE Materials</title>
 <style>
- body{{font-family:system-ui,sans-serif;background:#fafafa;color:#18181b;margin:0;
-  display:grid;place-items:center;min-height:100vh}}
- main{{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:28px;max-width:440px}}
- h1{{font-size:20px;margin:0 0 12px}} p,li{{line-height:1.5;color:#3f3f46}}
- .muted{{color:#71717a;font-size:14px}} code{{background:#f4f4f5;padding:1px 4px;border-radius:4px}}
- form{{display:flex;gap:8px;margin-top:20px}}
- button{{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid #d4d4d8;
+ body{{font-family:Inter,system-ui,sans-serif;background:#f4f4fa;color:#18181b;margin:0;
+  display:grid;place-items:center;min-height:100vh;padding:16px;box-sizing:border-box}}
+ main{{background:#fff;border:1px solid #e4e4ee;border-radius:16px;padding:32px;max-width:460px;
+  box-shadow:0 1px 2px rgba(5,0,107,.04),0 8px 24px rgba(5,0,107,.06)}}
+ .brand{{display:flex;align-items:center;gap:10px;margin-bottom:28px}}
+ .pill{{background:#05006b;color:#fff;border-radius:999px;padding:4px 14px;font-size:16px;
+  font-weight:500;line-height:20px}}
+ h1{{font-size:21px;line-height:1.3;margin:0 0 12px}} p,li{{line-height:1.55;color:#3f3f46}}
+ .muted{{color:#71717a;font-size:14px}} code{{background:#f4f4f5;padding:1px 5px;border-radius:4px}}
+ .account{{display:flex;align-items:center;gap:8px;background:#f4f4fa;border-radius:10px;
+  padding:10px 12px;margin:16px 0;font-size:15px}}
+ form{{display:flex;gap:8px;margin-top:24px}}
+ button{{font:inherit;padding:9px 18px;border-radius:10px;border:1px solid #d4d4e0;
   background:#fff;cursor:pointer}}
- button.primary{{background:#18181b;color:#fff;border-color:#18181b}}
-</style></head><body><main>{body}</main></body></html>"""
+ button.primary{{background:#05006b;color:#fff;border-color:#05006b}}
+ button:hover{{filter:brightness(.95)}}
+</style></head><body><main>
+<div class="brand">{logo}<span class="pill">Materials</span></div>
+{body}</main></body></html>"""
 
 
 def page(title: str, body: str, status_code: int = 200) -> HTMLResponse:
     return HTMLResponse(
-        PAGE.format(title=html.escape(title), body=body),
+        PAGE.format(title=html.escape(title), body=body, logo=KSE_MARK),
         status_code=status_code,
         headers={
             # No form-action: browsers apply it to the redirect after the form, which goes to the
@@ -381,9 +393,9 @@ def error_page(message: str, status_code: int = 400) -> HTMLResponse:
 def consent_page(pending: str, client_name: str, redirect_uri: str, email: str) -> HTMLResponse:
     host = urlsplit(redirect_uri).netloc or redirect_uri
     return page(
-        "Connect to KSE Courses",
-        f"""<h1>Connect {html.escape(client_name)} to KSE Courses?</h1>
-<p>Signed in as <b>{html.escape(email)}</b>.</p>
+        "Connect Claude",
+        f"""<h1>Connect {html.escape(client_name)} to KSE Materials?</h1>
+<div class="account">Signed in as <b>{html.escape(email)}</b></div>
 <p>It will be able to read the course materials and lecture notes of your courses that your
 teachers have opened to AI assistants. It cannot see grades, quizzes, assignments or other
 students.</p>

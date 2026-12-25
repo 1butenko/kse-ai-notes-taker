@@ -43,7 +43,7 @@ log = logging.getLogger(__name__)
 T = TypeVar("T")
 
 INSTRUCTIONS = """\
-KSE Courses gives you the course materials of Kyiv School of Economics courses the user takes \
+KSE Materials gives you the course materials of Kyiv School of Economics courses the user takes \
 or teaches: each lecture's topic and readings, the reading files, and the lecture notes the \
 teachers published. Start with list_my_courses, then get_course_outline.
 
@@ -195,7 +195,7 @@ def build(
     base = settings.mcp_public_url.rstrip("/")
     server = MCPServer(
         name="kse-courses",
-        title="KSE Courses",
+        title="KSE Materials",
         instructions=INSTRUCTIONS,
         website_url=base,
         auth_server_provider=provider,

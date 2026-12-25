@@ -24,7 +24,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "KSE Notes",
+  title: "KSE Materials",
   description: "Turn a course syllabus and its readings into lecture notes.",
 };
 
