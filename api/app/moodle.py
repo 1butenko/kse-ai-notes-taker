@@ -115,6 +115,20 @@ class MoodleClient:
         payload = await self.call(token, "core_course_get_contents", courseid=courseid)
         return [Section.model_validate(item) for item in payload]
 
+    async def find_user_id(self, token: str, email: str) -> int | None:
+        """The Moodle user id of an email address, or None (the KSE Courses MCP's enrolment
+        check). Needs `core_user_get_users_by_field` in the bot's web service."""
+        payload = await self.call(
+            token, "core_user_get_users_by_field", field="email", **{"values[0]": email}
+        )
+        users = [u for u in payload or [] if str(u.get("email", "")).lower() == email.lower()]
+        return int(users[0]["id"]) if len(users) == 1 else None
+
+    async def user_course_ids(self, token: str, userid: int) -> list[int]:
+        """The ids of the courses a user is enrolled in. Needs `core_enrol_get_users_courses`."""
+        payload = await self.call(token, "core_enrol_get_users_courses", userid=userid)
+        return [int(c["id"]) for c in payload or [] if c.get("visible", 1)]
+
     async def download(self, token: str, fileurl: str, dest: Path) -> int:
         url = httpx2.URL(fileurl).copy_merge_params({"token": token})
         async with self.http.stream("GET", url) as response:

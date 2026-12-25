@@ -121,7 +121,7 @@ def test_google_errors_become_messages_to_act_on() -> None:
     )
     assert isinstance(notebooklm.api_error(workspace), notebooklm.NotebookNotConnected)
     missing = httpx.Response(404, json={"error": {"message": "Account not found for user."}})
-    assert "notebook.google.com" in str(notebooklm.api_error(missing))
+    assert str(notebooklm.api_error(missing)).startswith("Open notebook.google.com once")
 
 
 def import_row(**fields: Any) -> dict[str, Any]:

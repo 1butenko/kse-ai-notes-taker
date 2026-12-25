@@ -421,6 +421,11 @@ export function describeEvent(event: CourseEvent): string {
       return "started the course over";
     case "notebook_imported":
       return "imported the materials into NotebookLM";
+    case "student_ai_access_changed":
+      if (!d.enabled) return "closed the course to students' Claude";
+      return d.paused_until
+        ? "paused students' Claude access"
+        : "opened the course to students' Claude";
     default:
       return event.kind;
   }

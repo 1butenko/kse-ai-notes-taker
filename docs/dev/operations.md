@@ -21,7 +21,7 @@ How to run the project locally, what the environment variables do, how the Docke
 
 | Command | What it does |
 |---|---|
-| `make up` | `docker compose up -d --build`: api on `${API_PORT}` (default 8000, docs at `/docs`), worker internal at `http://worker:8000` |
+| `make up` | `docker compose up -d --build`: api on `${API_PORT}` (default 8000, docs at `/docs`), worker internal at `http://worker:8000`, KSE Courses MCP (`mcp`, same image as the api, `app.mcp_server.server:create_app`) on `${MCP_PORT}` (default 8002) |
 | `make web` | `cd web && npm run dev:local`: the web on :3000 on the host, with Turbopack ([web/scripts/dev.mjs](../../web/scripts/dev.mjs) passes it the sign-in variables from the root `.env` and `API_URL=http://localhost:${API_PORT}`) |
 | `make up-docker` | Everything in Docker, the web too (`docker compose --profile web up --build`; webpack with polling, slow on Windows and macOS) |
 | `make down` / `make logs` | Stop the stack / follow logs |
@@ -49,6 +49,7 @@ Defined in [.env.example](../../.env.example); the real values live in `.env`.
 | Sign-in | `API_AUTH_SECRET` (same value for web, api and worker), `PLATFORM_ADMINS` (JSON list of admin emails), `OPEN_COURSE_ACCESS` (test servers only: everyone is an admin), `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_ALLOWED_DOMAINS` |
 | Scheduled generation | `KSE_HUB_URL` (default `https://api.kse.today/mcp`), `SCHEDULE_TICK_SECONDS` (worker, 300; 0 off) |
 | NotebookLM import | `NOTEBOOKLM_ENABLED` (default off), `GOOGLE_NOTEBOOK_CLIENT_ID`, `GOOGLE_NOTEBOOK_CLIENT_SECRET` (a Web OAuth client; redirect URI `<web origin>/notebooklm/callback`), `GOOGLE_NOTEBOOK_PROJECT` (optional `x-goog-user-project`; leave empty, since quota goes to the OAuth client's project and the header needs each teacher to have `serviceusage.services.use` on it), `NOTEBOOKLM_WORKSPACE_ACCOUNTS` (default off) |
+| KSE Courses MCP | `MCP_PORT` (8002), `MCP_PUBLIC_URL` (compose sets it locally), `MCP_REDIRECT_URIS` (Claude's callbacks), `MCP_ALLOW_LOOPBACK_REDIRECTS` (true), `MCP_ALLOWED_HOSTS`, `MCP_CALLS_PER_MINUTE` (60); web: `MCP_ORIGIN` (where `next.config.ts` forwards `/mcp` and the OAuth paths; defaults to the MCP's CloudFront URL on Vercel production, empty elsewhere: no forwarding); signs in with `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_ALLOWED_DOMAINS`. See [mcp.md](mcp.md) |
 | AWS | `AWS_REGION`, `S3_BUCKET`, `DB_HOST`, `DB_NAME` (Aurora uses IAM auth) |
 | Langfuse | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`, `LANGFUSE_TRACING` (traces every model call with user, session and cost; attached PDFs are never sent, text prompts are); `ENVIRONMENT` is the Langfuse environment (`production` in `compose.prod.yaml`) |
 | Lecture notes | `LECTURE_NOTES_MODEL`, `LECTURE_NOTES_REVIEWER_MODEL`, `LECTURE_NOTES_MAX_CHARS`, `LECTURE_NOTES_MAX_RENDERS`, `LECTURE_NOTES_CONCURRENCY`, `LECTURE_NOTES_WEB` (default on), `LECTURE_NOTES_SEARCH_MODEL` (empty: `OPENROUTER_MODEL`), `LECTURE_NOTES_MAX_SEARCHES` (6), `LECTURE_NOTES_MAX_IMAGES` (4) |
@@ -68,7 +69,7 @@ Deploys run one at a time (concurrency group `deploy-production`); a newer one w
 
 `deploy.sh` exports `GIT_SHA` (the checked-out commit); `compose.prod.yaml` passes it to the `api`, and `/health` returns it as `commit` (empty locally).
 
-By hand, run `sudo /opt/kse-notes/scripts/aws/deploy.sh [ref]` on the EC2 host (default ref `main`), for example through SSM Session Manager. It fetches, checks out the ref, refreshes `.env` (see below), then sets `IMAGE_TAG=<sha>`, pulls the images and runs `docker compose -f compose.prod.yaml up -d --no-build --remove-orphans`. When the registry has no images for the commit (one the workflow never built), it builds them on the instance instead, which takes much longer on the small host. It then prunes images and build cache older than a week. Production containers restart `unless-stopped`, log to json-file (20 MB x 5) and use the instance role for AWS credentials instead of `~/.aws`. CloudFront forwards HTTPS to port 80 of the `api` container.
+By hand, run `sudo /opt/kse-notes/scripts/aws/deploy.sh [ref]` on the EC2 host (default ref `main`), for example through SSM Session Manager. It fetches, checks out the ref, refreshes `.env` (see below), then sets `IMAGE_TAG=<sha>`, pulls the images and runs `docker compose -f compose.prod.yaml up -d --no-build --remove-orphans`. When the registry has no images for the commit (one the workflow never built), it builds them on the instance instead, which takes much longer on the small host. It then prunes images and build cache older than a week. Production containers restart `unless-stopped`, log to json-file (20 MB x 5) and use the instance role for AWS credentials instead of `~/.aws`. CloudFront forwards HTTPS to port 80 of the `api` container. The `mcp` service (KSE Courses MCP) listens on port 8002 and needs its own CloudFront distribution (caching off, `Authorization` forwarded) and `MCP_PUBLIC_URL`; see [mcp.md](mcp.md).
 
 ## Deployment: secrets
 

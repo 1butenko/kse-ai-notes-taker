@@ -18,6 +18,7 @@ from app.routers import (
     notebooklm,
     plans,
     schedule,
+    student_ai,
     syllabus,
     team,
     uploads,
@@ -90,6 +91,7 @@ app.include_router(lecture_notes.router, dependencies=signed_in)
 app.include_router(team.router, dependencies=signed_in)
 app.include_router(schedule.router, dependencies=signed_in)
 app.include_router(notebooklm.router, dependencies=signed_in)
+app.include_router(student_ai.router, dependencies=signed_in)
 # Published lecture-notes pages are public (an unguessable run id), for the sandboxed iframe.
 app.include_router(lecture_notes.site_router)
 

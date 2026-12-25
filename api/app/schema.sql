@@ -345,3 +345,83 @@ CREATE TABLE IF NOT EXISTS notebook_sources (
 -- A file's size and mtime, or the notes' run prefix: autosync compares it without reading the
 -- content. source '' marks a file Google refused, which autosync doesn't send again unchanged.
 ALTER TABLE notebook_sources ADD COLUMN IF NOT EXISTS version text NOT NULL DEFAULT '';
+-- KSE Courses MCP (app/mcp_server): Claude connects as an OAuth client; people sign in with their
+-- KSE Google account. Tokens and codes are stored as SHA-256 hashes, never in the clear.
+CREATE TABLE IF NOT EXISTS mcp_clients (
+    client_id  text PRIMARY KEY,
+    -- The registration (RFC 7591 client metadata, including any client secret) as JSON.
+    info       jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- A sign-in between our /authorize and Google's callback, then the consent page. Single use.
+CREATE TABLE IF NOT EXISTS mcp_pending (
+    id             text PRIMARY KEY,
+    client_id      text NOT NULL REFERENCES mcp_clients (client_id) ON DELETE CASCADE,
+    params         jsonb NOT NULL,
+    google_verifier text NOT NULL,
+    nonce          text NOT NULL,
+    -- Set once Google has said who the user is; the consent page then finishes the sign-in.
+    user_id        uuid REFERENCES users (id) ON DELETE CASCADE,
+    created_at     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS mcp_codes (
+    code_hash  text PRIMARY KEY,
+    client_id  text NOT NULL REFERENCES mcp_clients (client_id) ON DELETE CASCADE,
+    user_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    data       jsonb NOT NULL,
+    expires_at timestamptz NOT NULL
+);
+
+-- Access and refresh tokens. `grant_id` ties a refresh token to the access tokens it made, so
+-- revoking either revokes the whole grant.
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+    token_hash text PRIMARY KEY,
+    kind       text NOT NULL CHECK (kind IN ('access', 'refresh')),
+    grant_id   uuid NOT NULL,
+    client_id  text NOT NULL REFERENCES mcp_clients (client_id) ON DELETE CASCADE,
+    user_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    scopes     text[] NOT NULL DEFAULT '{}',
+    resource   text,
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS mcp_tokens_grant_idx ON mcp_tokens (grant_id);
+CREATE INDEX IF NOT EXISTS mcp_tokens_user_idx ON mcp_tokens (user_id);
+
+-- Whether a course's students may read it through the MCP: off until a teacher turns it on.
+-- `paused_until` hides it from students for a while (an exam); `excluded` lists file paths
+-- (<course>/reading/<name>) and lecture session ids students must not get.
+CREATE TABLE IF NOT EXISTS mcp_course_access (
+    course_key   text PRIMARY KEY,
+    enabled      boolean NOT NULL DEFAULT false,
+    paused_until timestamptz,
+    excluded     text[] NOT NULL DEFAULT '{}',
+    updated_by   uuid REFERENCES users (id),
+    updated_at   timestamptz NOT NULL DEFAULT now()
+);
+
+-- Which Moodle courses a user is enrolled in, as the bot last read it.
+CREATE TABLE IF NOT EXISTS mcp_enrolments (
+    user_id      uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    course_keys  text[] NOT NULL DEFAULT '{}',
+    refreshed_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- One row per tool call: who, which course, which tool and item. Never the content.
+CREATE TABLE IF NOT EXISTS mcp_calls (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id    uuid REFERENCES users (id) ON DELETE SET NULL,
+    client_id  text,
+    course_key text,
+    tool       text NOT NULL,
+    item       text,
+    role       text,
+    ok         boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS mcp_calls_course_idx ON mcp_calls (course_key, created_at DESC);
+CREATE INDEX IF NOT EXISTS mcp_calls_user_idx ON mcp_calls (user_id, created_at DESC);
