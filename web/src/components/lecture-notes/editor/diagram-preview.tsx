@@ -18,9 +18,7 @@ function loadMermaid() {
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: "strict",
-      // Plain SVG text: an <img> doesn't draw HTML labels.
-      htmlLabels: false,
-      flowchart: { htmlLabels: false },
+      // Mermaid 13 draws labels as SVG text, which an <img> can show.
       theme: "neutral",
     });
     return mermaid;
