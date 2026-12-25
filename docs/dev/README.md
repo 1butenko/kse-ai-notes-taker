@@ -12,13 +12,17 @@ Read this page, then the area doc for what you are changing.
 | [worker.md](worker.md) | Worker: model calls, agents, contract with the API |
 | [web.md](web.md) | Web app (Next.js): pages, components, API client, state |
 | [data.md](data.md) | Aurora tables, S3 and uploads layout, files on disk |
+| [mcp.md](mcp.md) | KSE Courses MCP: students' and teachers' Claude reads their courses (OAuth via Google, access rules) |
 | [operations.md](operations.md) | Running locally, env vars, Docker images, deployment, CI |
 
 ## Recent changes
 
 <!-- Newest first, at most 20. One line each: - YYYY-MM-DD [#PR title](changes/file.md): summary -->
 
-- 2026-11-30 [#74 Lecture notes: fewer box diagrams, more interactive explorers (#43)](changes/2026-11-30-pr74.md): writer, reviewer and skill prompts pick the visual by the idea (data → `{ojs}`/SVG, chain → list, one overview diagram at most) and aim for one to three explorers; prompts only.
+- 2026-12-25 [#99 KSE Courses MCP: students' and teachers' Claude reads their courses](changes/2026-12-25-pr99.md): separate `mcp` service (OAuth 2.1 server, Google sign-in) with read-only course tools; students see only enrolled, teacher-opened courses; `GET/PUT /student-ai/{course}` and a "Claude for students" block; new `mcp_*` tables (run `make db-init`); served at `https://<web>/mcp` through web rewrites (`MCP_ORIGIN`); product renamed KSE Materials.
+- 2026-12-16 [#87 Schedule dialog, interactive lecture notes, course page loading](changes/2026-12-16-pr87.md): schedule opens in a two-column dialog; notes get quizzes, steps, try-it answer checks, graph choices, reading mode and numeric superscript citations linked to course files (new `PUBLIC_WEB_URL`); lecturer in the header; course page loads in separate blocks; app error pages.
+- 2026-12-15 [#86 Faster local dev and deploys: web on the host, images from GHCR](changes/2026-12-15-pr86.md): `make web` runs Next.js on the host with Turbopack, compose starts only api and worker; Deploy builds images into GHCR and `deploy.sh` pulls them; make the GHCR packages public after merge.
+- 2026-12-15 [#85 Schedule lecture-notes generation from the KSE Hub timetable](changes/2026-12-15-pr85.md): teachers connect KSE Hub and turn on scheduled notes per course (after each lecture, weekly, daily); the worker's clock calls `POST /schedule/tick`; notifications bell; new `course_schedules`, `course_lectures`, `scheduled_generations`, `notifications`, `hub_*` tables (run `make db-init`).
 - 2026-11-19 [#62 Multiple users: course members, admins, activity log](changes/2026-11-19-pr62.md): a course has one lecturer and TAs (`course_members`), admins via `PLATFORM_ADMINS`, an activity log (`course_events`), `/team/*` routes and a Team tab; `SHARED_COURSES` removed; run `make db-init` before deploying.
 - 2026-11-24 [#70 Show the note taker's progress as a trace of steps and actions](changes/2026-11-24-pr70.md): actions record their `todo`; shared `AgentTrace` (shadcn `trace` + `collapsible`) groups them under steps in the course console and lecture notes page.
 - 2026-11-23 [#69 Refuse SVG figures whose labels are crossed by lines](changes/2026-11-23-pr69.md): `render_notes` estimates each `<text>` box and refuses figures where a line, curve, shape edge, moving element or other label crosses it (`svg_layout.py`).

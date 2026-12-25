@@ -41,7 +41,10 @@ async function forward(request: NextRequest, ctx: RouteContext<"/api/[...path]">
       signal: request.signal,
     } as RequestInit);
   } catch {
-    return Response.json({ detail: "The API is unreachable" }, { status: 502 });
+    return Response.json(
+      { detail: "Can't reach the server. It may be restarting: try again in a moment." },
+      { status: 502 },
+    );
   }
 
   const out = new Headers(upstream.headers);

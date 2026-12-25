@@ -276,7 +276,8 @@ export type CourseEvent = {
     | "member_added"
     | "member_removed"
     | "lecturer_changed"
-    | "course_started_over";
+    | "course_started_over"
+    | "student_ai_access_changed";
   details: Record<string, unknown>;
   at: string;
   /** null: the worker, or something that happened before the log existed. */
@@ -653,5 +654,144 @@ export function updateMe(names: { first_name: string; last_name: string }): Prom
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(names),
+  });
+}
+
+// Scheduled generation (`/schedule`): the course's lectures from KSE Hub and the notes the
+// schedule writes for them. Off until the teacher turns it on.
+
+export type ScheduleMode = "after_lecture" | "weekly" | "daily";
+
+export type ScheduleSettings = {
+  enabled: boolean;
+  mode: ScheduleMode;
+  /** 0 = Monday. */
+  weekday: number;
+  /** `HH:MM:SS`, in `timezone`. */
+  run_at: string;
+  timezone: string;
+  /** The course's name in the teacher's KSE Hub timetable. */
+  hub_course: string | null;
+  notify: boolean;
+};
+
+export type ScheduledLecture = {
+  starts_at: string;
+  ends_at: string;
+  kind: string;
+  room: string;
+  session_id: string | null;
+};
+
+export type ScheduledGeneration = {
+  id: string;
+  session_id: string;
+  due_at: string;
+  status: "pending" | "started" | "skipped" | "failed" | "done";
+  run_id: string | null;
+  reason: string | null;
+  attempts: number;
+};
+
+export type CourseSchedule = {
+  settings: ScheduleSettings;
+  hub_connected: boolean;
+  lectures: ScheduledLecture[];
+  generations: ScheduledGeneration[];
+  refreshed_at: string | null;
+  error: string | null;
+  unmatched_sessions: string[];
+};
+
+/** Whether the course's students may read it from Claude (the KSE Courses MCP). */
+export type StudentAIAccess = {
+  enabled: boolean;
+  /** Hidden from students until then (an exam). */
+  paused_until: string | null;
+  /** Upload paths (`<course>/...`) and whole lectures (`lecture:<session id>`) students don't get. */
+  excluded: string[];
+  /** Where Claude connects. */
+  mcp_url: string;
+  usage: { days: number; calls: number; students: number };
+};
+
+export type StudentAIUpdate = Pick<StudentAIAccess, "enabled" | "paused_until" | "excluded">;
+
+export function getStudentAI(course: string): Promise<StudentAIAccess> {
+  return request(`/student-ai/${encodeURIComponent(course)}`, { cache: "no-store" });
+}
+
+export function saveStudentAI(course: string, update: StudentAIUpdate): Promise<StudentAIAccess> {
+  return request(`/student-ai/${encodeURIComponent(course)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(update),
+  });
+}
+
+export function getSchedule(course: string): Promise<CourseSchedule> {
+  return request(`/schedule/${encodeURIComponent(course)}`, { cache: "no-store" });
+}
+
+export function saveSchedule(course: string, settings: ScheduleSettings): Promise<CourseSchedule> {
+  return request(`/schedule/${encodeURIComponent(course)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
+}
+
+export function refreshSchedule(course: string): Promise<CourseSchedule> {
+  return request(`/schedule/${encodeURIComponent(course)}/refresh`, { method: "POST" });
+}
+
+/** The course names in the teacher's KSE Hub timetable. */
+export function getHubCourses(): Promise<string[]> {
+  return request("/hub/courses", { cache: "no-store" });
+}
+
+/** Where to send the teacher to connect KSE Hub; Hub returns them to `/hub/callback`. */
+export function authorizeHub(): Promise<{ url: string }> {
+  return request("/hub/authorize", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ redirect_uri: `${window.location.origin}/hub/callback` }),
+  });
+}
+
+export function finishHubAuthorization(code: string, state: string): Promise<{ connected: boolean }> {
+  return request("/hub/callback", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, state }),
+  });
+}
+
+export function disconnectHub(): Promise<{ connected: boolean }> {
+  return request("/hub/connection", { method: "DELETE" });
+}
+
+export type AppNotification = {
+  id: string;
+  course_key: string;
+  session_id: string | null;
+  run_id: string | null;
+  kind: "notes_ready" | "notes_failed" | "skipped";
+  title: string;
+  detail: string;
+  created_at: string;
+  read_at: string | null;
+};
+
+export function getNotifications(): Promise<AppNotification[]> {
+  return request("/notifications", { cache: "no-store" });
+}
+
+/** Marks these notifications read; all of them when `ids` is left out. */
+export function markNotificationsRead(ids?: string[]): Promise<void> {
+  return request("/notifications/read", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids: ids ?? null }),
   });
 }

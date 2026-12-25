@@ -8,22 +8,31 @@ ENV UV_COMPILE_BYTECODE=1 \
     PYTHONUNBUFFERED=1
 WORKDIR /app
 
-# Dev: all deps (incl. ruff/pytest), source is bind-mounted, uvicorn reloads.
-FROM base AS dev
+# The venv is built once per flavour and copied into the api and worker images, which then
+# share it instead of installing and byte-compiling it twice. It lives at /opt/venv
+# (UV_PROJECT_ENVIRONMENT), outside the source tree, so the dev bind mount doesn't hide it.
+FROM base AS deps
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    uv sync --frozen --no-install-project --no-dev
+
+FROM base AS deps-dev
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --frozen --no-install-project
+
+# Dev: all deps (incl. ruff/pytest), source is bind-mounted, uvicorn reloads.
+FROM base AS dev
+COPY --from=deps-dev /opt/venv /opt/venv
 COPY . .
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
 
 # Prod: runtime deps only, non-root.
 FROM base AS prod
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --no-install-project --no-dev
+COPY --from=deps /opt/venv /opt/venv
 COPY app ./app
 RUN useradd --create-home --uid 1001 app \
     && mkdir -p /data/uploads \
@@ -81,19 +90,13 @@ RUN cd /tmp/warmup \
     && rm -rf /tmp/warmup
 
 FROM typeset AS worker-dev
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --no-install-project
+COPY --from=deps-dev /opt/venv /opt/venv
 COPY . .
 EXPOSE 8000
 CMD ["uvicorn", "app.worker.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
 
 FROM typeset AS worker-prod
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --no-install-project --no-dev
+COPY --from=deps /opt/venv /opt/venv
 COPY app ./app
 RUN useradd --create-home --uid 1001 app \
     && mkdir -p /data/uploads \
@@ -105,10 +108,7 @@ CMD ["uvicorn", "app.worker.main:app", "--host", "0.0.0.0", "--port", "8000"]
 # Demo hosting (Hugging Face Spaces): API and worker in one container on $PORT (7860).
 # The default stage, since Spaces builds the last one; keep it last.
 FROM typeset AS demo
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --no-install-project --no-dev
+COPY --from=deps /opt/venv /opt/venv
 COPY app ./app
 COPY demo ./demo
 RUN useradd --create-home --uid 1000 user \

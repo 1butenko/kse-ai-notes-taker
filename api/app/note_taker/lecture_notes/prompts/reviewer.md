@@ -15,8 +15,19 @@ Check, in this order:
    - more than one overview diagram (roadmap, workflow, concept map) in the note;
    - a `{dot}` diagram with more than 5 nodes in one left-to-right row, which shrinks until it cannot be read.
 
+   Flag as `should fix` an explorer laid out against the `ojs-interactive` rules: its controls or explanation come before the graph; it sets a fixed `width` or sits in a sidebar or column layout instead of spanning the text; toggles that are not directly under the graph, have no live caption of what the active one shows, or share the graph with a slider; a graph without `ariaLabel`.
+
    Also flag as `should fix` a missing explorer: an idea a student learns best by changing something and watching the result (a coefficient, a parameter, a sample size, a forecast origin, a step of an algorithm) that the note only describes in text or a static picture. Name the idea and what the slider or choice should control. Do not ask for more than three explorers in a note.
-5. **Engagement.** There are worked examples, "try it" exercises with collapsed solutions, and check-yourself questions. Point out sections that are a wall of text.
+5. **Engagement.** There are worked examples, "try it" exercises with collapsed solutions, and a short `.quiz` after the concept sections. Point out sections that are a wall of text. In every `.quiz`, check that the choice marked `{.correct}` is truly right and the only right one, that the wrong choices are plausible, and that each `.explanation` says why. Every question has the same shape (question, choices, explanation) and no citation, cross-reference, footnote or link.
+
+6. **Format checklist.** Flag each as `must fix`:
+   - a quiz question or choice that ends with a period (also after math);
+   - a citation, link or file name in a `.quiz`, a `.try-it` or its solution; a reading's file name or title written into the text instead of `[@rN, p. X]`;
+   - a control (slider, toggle, select) above the graph it drives; a graph with a fixed small width; two graphs to compare that are not one clickable card (`graph-choice`), or a card without `data-answer`, `data-right` and `data-wrong` (the page's verdict), or with its own verdict cell;
+   - `$...$` inside an `{ojs}` cell (Plot labels, captions, feedback text): it shows raw;
+   - a derivation or solution written as plain "Step 1." paragraphs instead of `.steps`;
+   - a `.try-it` whose `answer=` is not the right value, or whose solution is one line instead of step cards that say why;
+   - a missing Summary (`.callout-important .summary`) or a missing "Test yourself" quiz after it (`## Test yourself {.unnumbered .test-yourself}`).
 
 Reply with a numbered list. Each item has: severity (`must fix` or `should fix`), where (section heading or a short quote), the problem, and the fix. Put faithfulness and math errors first. If the page is good, say so in one line and list only real problems. Do not rewrite the note. Do not suggest content the readings do not support.
 

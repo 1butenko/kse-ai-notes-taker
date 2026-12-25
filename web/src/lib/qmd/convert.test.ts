@@ -221,3 +221,21 @@ describe("the hook", () => {
     expect(roundTrip(body)).toContain(image)
   })
 })
+
+describe("quizzes", () => {
+  test("the insert menu's quiz writes the markup the validator and the page expect", async () => {
+    const { INSERT_ITEMS } = await import("@/components/lecture-notes/editor/blocks")
+    const quiz = INSERT_ITEMS.find((item) => item.key === "quiz")!.make()
+    const body = serializeQmd(editor, [quiz] as never)
+    // Nested divs get longer fences: the quiz's outlasts its questions'.
+    expect(body).toMatch(/^:{3,} \{\.quiz\}\n\n:{3,} \{\.question\}\n\nQuestion\?\n\n/)
+    expect(body).toContain("- [The right answer]{.correct}\n- A wrong answer\n")
+    expect(body).toMatch(/::: \{\.explanation\}\n\nWhy the right answer is right\.\n\n:::/)
+    expect(roundTrip(body)).toBe(body)
+  })
+
+  test("a correct choice holding math keeps its span", () => {
+    const body = "::: {.quiz}\n::: {.question}\nPick one.\n\n- [$y = x^2$]{.correct}\n- $x = y^2$\n:::\n:::\n"
+    expect(roundTrip(body)).toContain("- [$y = x^2$]{.correct}")
+  })
+})

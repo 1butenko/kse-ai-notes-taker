@@ -1,5 +1,5 @@
-# Local development. `docker compose up --build`
-#   web: http://localhost:3000
+# Local development: `make up` (api + worker here), then `make web` (Next.js on the host).
+#   web: http://localhost:3000 (`cd web && npm run dev:local`; Turbopack, see web/scripts/dev.mjs)
 #   api: http://localhost:${API_PORT}  (docs at /docs), port set in .env
 #   worker: internal only (http://worker:8000); every model call and PDF render goes through it
 
@@ -33,6 +33,31 @@ services:
       timeout: 3s
       retries: 5
 
+  # KSE Courses MCP: students and teachers connect Claude to their courses (app/mcp_server).
+  # Claude reaches it at http://localhost:${MCP_PORT}/mcp; OAuth discovery is at its root.
+  mcp:
+    build:
+      context: ./api
+      target: dev
+    command: ["uvicorn", "--factory", "app.mcp_server.server:create_app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    ports:
+      - "${MCP_PORT:-8002}:8000"
+    env_file: .env
+    environment:
+      ENVIRONMENT: local
+      WATCHFILES_FORCE_POLLING: "true"
+      UPLOADS_DIR: /data/uploads
+      MCP_PUBLIC_URL: http://localhost:${MCP_PORT:-8002}
+    volumes:
+      - ./api:/app
+      - uploads:/data/uploads
+      - ~/.aws:/root/.aws
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   # Owns OpenRouter: the api never calls a model itself.
   worker:
     build:
@@ -57,7 +82,10 @@ services:
       timeout: 3s
       retries: 5
 
+  # Optional: the web in Docker too (`docker compose --profile web up`). Much slower on Windows
+  # and macOS, where every source file crosses Docker Desktop's file share; prefer `make web`.
   web:
+    profiles: ["web"]
     build:
       context: ./web
       target: dev
@@ -83,10 +111,12 @@ services:
       - ./web:/app
       # Keep the image's Linux node_modules and build cache instead of the host's.
       - /app/node_modules
-      - /app/.next
+      # Named, so the compile cache survives `docker compose down`.
+      - web_next:/app/.next
     depends_on:
       api:
         condition: service_healthy
 
 volumes:
   uploads:
+  web_next:

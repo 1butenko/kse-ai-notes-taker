@@ -5,6 +5,7 @@
 
 import { useEditorRef } from "platejs/react";
 
+import { parseCitation } from "@/lib/qmd/citations";
 import { definedIds, kindOfId, referencesTo } from "@/lib/qmd/ids";
 import { HEADING_ATTRS, XREF_PREFIXES } from "@/lib/qmd/nodes";
 
@@ -20,6 +21,24 @@ export function useRenameReferences() {
       editor.tf.setNodes({ source }, { at: path });
     }
   };
+}
+
+/** Each cited reading's number, as the published page shows it: readings are numbered in the
+ * order they are first cited (the numeric CSL), so the text reads ¹ ² ³. */
+export function citationNumbers(nodes: Node[]): Map<string, number> {
+  const numbers = new Map<string, number>();
+  const walk = (list: Node[]) => {
+    for (const node of list) {
+      if (node.kind === "cite" && typeof node.source === "string") {
+        for (const item of parseCitation(node.source)?.items ?? []) {
+          if (!numbers.has(item.key)) numbers.set(item.key, numbers.size + 1);
+        }
+      }
+      if (Array.isArray(node.children)) walk(node.children);
+    }
+  };
+  walk(nodes);
+  return numbers;
 }
 
 /** "Section 2.1", "Definition 3", "Figure 1": an `@id` as Quarto numbers it. */

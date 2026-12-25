@@ -350,13 +350,18 @@ function maskLine(line: string, put: (kind: Masked["kind"], source: string) => s
   // A space after \vert only before a letter (\vert e, not \verte), never before the closing $.
   const bar = (command: string) => (_: string, next: string) =>
     command + (/[A-Za-z]/.test(next) ? " " : "") + next
-  const math = (s: string) =>
-    put(
-      "math",
-      row
-        ? s.replace(/\\\|(.)/g, bar("\\Vert")).replace(/(?<!\\)\|(.)/g, bar("\\vert"))
-        : s,
-    )
+  // A span holding math (`[$y = x^2$]{.correct}`) keeps the math in its own source: its tokens
+  // are put back before the span is set aside as one.
+  const maths = new Map<string, string>()
+  const math = (s: string) => {
+    const tex = row
+      ? s.replace(/\\\|(.)/g, bar("\\Vert")).replace(/(?<!\\)\|(.)/g, bar("\\vert"))
+      : s
+    const t = put("math", tex)
+    maths.set(t, tex)
+    return t
+  }
+  const withMath = (s: string) => s.replace(TOKEN, (t) => maths.get(t) ?? t)
   let text = line.replace(
     // Pandoc's inline math: no space inside the dollars, no digit after the closing one.
     /(`+)[^`]*?\1|\$\$.+?\$\$|(?<!\\)\$[^$\s](?:[^$\n]*?[^$\s\\])?\$(?!\d)/g,
@@ -369,7 +374,7 @@ function maskLine(line: string, put: (kind: Masked["kind"], source: string) => s
   text = text
     .replace(/!\[[^\]]*\]\([^)]*\)\{[^{}]*\}/g, (s) => put("raw", s))
     .replace(/\[([^[\]]*)\]\{([^{}]*)\}/g, (s, _t, attrs) =>
-      parseAttrs(`{${attrs}}`) ? put("span", s) : s
+      parseAttrs(`{${attrs}}`) ? put("span", withMath(s)) : s
     )
     .replace(/\[(?:[^[\]]*?[\s;])?-?@\w[^[\]]*\](?![({[])/g, (s) => put("cite", s))
     .replace(/(?<![\w@\\])-?@[A-Za-z0-9_](?:[\w:.-]*\w)?/g, (s) =>

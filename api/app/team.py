@@ -28,6 +28,7 @@ EventKind = Literal[
     "member_removed",
     "lecturer_changed",
     "course_started_over",
+    "student_ai_access_changed",
 ]
 
 
@@ -91,6 +92,18 @@ def lecturer(conn: Any, course_uuid: UUID) -> dict[str, Any] | None:
 def display_name(row: dict[str, Any]) -> str:
     name = f"{row.get('first_name') or ''} {row.get('last_name') or ''}".strip()
     return name or row["email"]
+
+
+def lecturer_name(course: str) -> str:
+    """The course's lecturer by name (their email before they sign in), for the notes' header.
+    Empty when the course has no lecturer or the database can't be reached."""
+    try:
+        with db.transaction() as conn:
+            uuid = course_id(conn, course)
+            row = lecturer(conn, uuid) if uuid else None
+    except Exception:  # noqa: BLE001 - the header is optional; never fail a render over it
+        return ""
+    return display_name(row) if row else ""
 
 
 def members(conn: Any, course_uuid: UUID) -> list[dict[str, Any]]:

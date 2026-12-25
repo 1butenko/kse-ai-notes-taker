@@ -56,6 +56,34 @@ class Settings(BaseSettings):
     open_course_access: bool = False
     # Course members are added by email; only these domains (the web's AUTH_ALLOWED_DOMAINS).
     member_email_domains: list[str] = ["kse.org.ua"]
+    # KSE Hub's MCP server: teachers' timetables for scheduled generation (app/kse_hub.py).
+    kse_hub_url: str = "https://api.kse.today/mcp"
+
+    # The KSE Courses MCP server (app/mcp_server), a separate process: students and teachers
+    # connect Claude to their courses. Its public base URL, as Claude reaches it (no path):
+    # the MCP endpoint is <MCP_PUBLIC_URL>/mcp.
+    mcp_public_url: str = "http://localhost:8002"
+    # Where the MCP's OAuth may send a user back after sign-in. Dynamic client registration is
+    # open, so only these exact URIs are accepted, plus loopback addresses when allowed (Claude
+    # Code, the MCP Inspector).
+    mcp_redirect_uris: list[str] = [
+        "https://claude.ai/api/mcp/auth_callback",
+        "https://claude.com/api/mcp/auth_callback",
+    ]
+    mcp_allow_loopback_redirects: bool = True
+    # More Host headers the MCP accepts besides MCP_PUBLIC_URL's, e.g. the origin's own name
+    # when a proxy forwards it, as JSON: MCP_ALLOWED_HOSTS=["origin.example.com"].
+    mcp_allowed_hosts: list[str] = []
+    # Calls one user may make per minute (per MCP process).
+    mcp_calls_per_minute: int = 60
+    # Google sign-in for the MCP: the web's OAuth client (add <MCP_PUBLIC_URL>/oauth/google/callback
+    # to its redirect URIs) and the Workspace domains it accepts (comma-separated, like the web).
+    auth_google_id: str = ""
+    auth_google_secret: str = ""
+    auth_allowed_domains: str = "kse.org.ua"
+
+    def allowed_domains(self) -> set[str]:
+        return {d.strip().lower() for d in self.auth_allowed_domains.split(",") if d.strip()}
 
     def is_admin(self, email: str | None) -> bool:
         if self.open_course_access:

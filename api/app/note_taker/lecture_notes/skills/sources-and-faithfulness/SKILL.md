@@ -12,14 +12,21 @@ The notes may explain better than the readings, but they must never say somethin
 
 ## Citing
 
-The brief lists each reading with a key (`@r1`, `@r2`, ...). The server turns citations into
-margin notes and a reference list.
+The brief lists each reading with a key (`@r1`, `@r2`, ...). The page shows a citation as a
+small superscript number (¹) at the end of the sentence that links to the numbered sources at
+the end of the page. The reader never sees a title or a file name in the text: titles appear only
+in that list.
 
 - After a definition, theorem, figure or claim taken from a reading: `[@r1, p. 34]`.
 - Use the **printed** page when the reading shows one (`printed p. 34` in its page markers),
   otherwise the PDF page: `[@r2, PDF p. 12]`.
 - Several sources: `[@r1, p. 34; @r2, p. 5]`.
 - Never cite a key that is not in the brief; never invent pages.
+- Put the citation at the end of the sentence, before the period: `... is linear [@r1, p. 3].`
+  Never write the source into the sentence ("as Practice Session 1 shows", "see
+  Practice_session_2.pdf"): no file names, no "(…, n.d., PDF p. 3)". `render_notes` refuses
+  file names.
+- No citations at all in a `.quiz`, a `.try-it` or a graph: cite in the text above them.
 
 ## What you may add
 

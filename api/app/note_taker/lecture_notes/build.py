@@ -84,17 +84,22 @@ def quarto_language_lines(language: str) -> list[str]:
 
 
 HEADER = "notes-header.html"
+# Citations are small superscript numbers linked to the sources listed at the end of the page.
+CSL = "numeric-superscript.csl"
+SOURCES_TITLE = {"en": "Sources", "uk": "Джерела"}
 FOOTER = "notes-footer.html"
 SIGN_OFF_MAX = 120
 CHROME_TEXT = {
     "uk": {
         "badge": "Конспект",
+        "lecturer": "Лектор",
         "agent": "KSE Note Agent",
         "made": "Створено з {heart} агентом {agent}",
         "sign_off": "З вірою у ваше зростання. Ставте запитання: з них починається розуміння.",
     },
     "en": {
         "badge": "Notes",
+        "lecturer": "Lecturer",
         "agent": "KSE Note Agent",
         "made": "Generated with {heart} by {agent}",
         "sign_off": "Written with hope for your growth. Keep asking questions.",
@@ -112,18 +117,25 @@ def logo_svg() -> str:
 
 
 def page_chrome(bundle: LectureBundle, sign_off: str | None = None) -> dict[str, str]:
-    """The page's header (KSE logo) and footer (our credit and a one-line sign-off), as include
-    files. The sign-off may be the agent's (already validated); it is escaped here."""
+    """The page's header (KSE logo and the course's lecturer) and footer (our credit and a
+    one-line sign-off), as include files. The sign-off may be the agent's (already validated);
+    it is escaped here."""
     text = CHROME_TEXT.get(bundle.language, CHROME_TEXT["en"])
     agent = f"<strong>{escape(text['agent'])}</strong>"
     heart = '<span class="kse-heart" role="img" aria-label="love">&#9829;</span>'
     made = escape(text["made"]).replace("{heart}", heart).replace("{agent}", agent)
+    lecturer = (
+        f'<span class="kse-header-lecturer">{escape(text["lecturer"])}: '
+        f"<strong>{escape(bundle.lecturer)}</strong></span>\n"
+        if bundle.lecturer
+        else ""
+    )
     header = (
         '<header class="kse-header">\n'
         '<div class="kse-header-inner">\n'
         f"{logo_svg()}\n"
         f'<span class="kse-badge">{escape(text["badge"])}</span>\n'
-        f'<span class="kse-header-agent">{escape(text["agent"])}</span>\n'
+        f"{lecturer}"
         "</div>\n"
         "</header>\n"
     )
@@ -154,7 +166,9 @@ def front_matter(bundle: LectureBundle) -> str:
             "execute:",
             "  enabled: false",
             "citeproc: true",
-            "references: " + json.dumps(bundle.references(), ensure_ascii=False),
+            "csl: numeric-superscript.csl",
+            f"reference-section-title: {yaml(SOURCES_TITLE.get(language, 'Sources'))}",
+            "references: " + json.dumps(bundle.bibliography(), ensure_ascii=False),
             "format:",
             "  html:",
             "    toc: true",
@@ -163,7 +177,9 @@ def front_matter(bundle: LectureBundle) -> str:
             "    number-sections: true",
             "    html-math-method: mathjax",
             "    reference-location: margin",
-            "    citation-location: margin",
+            "    citation-location: document",
+            # Only the number in the text: a source's title shows in the list at the end
+            "    citations-hover: false",
             "    embed-resources: false",
             "    anchor-sections: true",
             "    theme: [default, kse-theme.scss]",
@@ -266,6 +282,7 @@ def stage_and_render(
         shutil.copyfile(TEMPLATES / "lecture-notes.css", stage / "lecture-notes.css")
         shutil.copyfile(TEMPLATES / "notes-head.html", stage / "notes-head.html")
         shutil.copyfile(TEMPLATES / "kse-theme.scss", stage / "kse-theme.scss")
+        shutil.copyfile(TEMPLATES / CSL, stage / CSL)
         shutil.copytree(TEMPLATES / "fonts", stage / "fonts")
         for name, text in includes.items():
             (stage / name).write_text(text, encoding="utf-8")
@@ -284,7 +301,14 @@ def stage_and_render(
             refs = sorted(set(re.findall(r"\?@[\w-]+", page.read_text(errors="replace"))))
             warnings.append(f"Unresolved cross-references: {', '.join(refs)}")
 
-        for leftover in ("_quarto.yml", "notes-head.html", "kse-theme.scss", *includes, ".quarto"):
+        for leftover in (
+            "_quarto.yml",
+            "notes-head.html",
+            "kse-theme.scss",
+            CSL,
+            *includes,
+            ".quarto",
+        ):
             path = stage / leftover
             if path.is_dir():
                 shutil.rmtree(path)

@@ -3,7 +3,7 @@
 <br />
 <div align="center">
   <a href="https://github.com/1butenko/kse-ai-notes-taker">
-    <img src="docs/images/logo.svg" alt="KSE Notes" height="100">
+    <img src="docs/images/logo.svg" alt="KSE Materials" height="100">
   </a>
 
   <h3 align="center">KSE AI Notetaker Platform</h3>
@@ -66,21 +66,25 @@ To run without Docker you also need:
    | `OPENROUTER_API_KEY` | no |                              | Enables syllabus transcription via [OpenRouter](https://openrouter.ai) |
    | `OPENROUTER_MODEL` | no  | `google/gemini-3.1-flash-lite` | Model used for transcription           |
    | `PUBLIC_API_URL` | no | `http://localhost:8000` | Absolute API base for links inside downloaded PDF/DOCX notes; include any deployment path prefix, no credentials, query or fragment |
+   | `PUBLIC_WEB_URL` | no | `http://localhost:3000` in `.env.example` | The web app's address: lecture notes link their sources to the course files in its viewer. Empty: sources are plain text |
 
    The API reads these from the root `.env` (compose passes it to the container). It refuses to start if `MOODLE_URL` or `MOODLE_TOKEN` is missing. Never commit `.env`.
 
-3. Build and start everything:
+3. Start the api and worker in Docker, then the web on your machine (Node 24+; `cd web && npm install` once):
 
    ```bash
-   make up
+   make up    # api + worker (Docker)
+   make web   # Next.js dev server with Turbopack (or: cd web && npm run dev:local)
    ```
+
+   The web runs outside Docker because Docker Desktop's file sharing makes every page compile slowly on Windows and macOS. `npm run dev:local` takes the sign-in settings from the root `.env` and points the web at the api on `localhost`. `make up-docker` still runs everything in Docker.
 
 4. Open the app:
 
    - Web: http://localhost:3000
    - API: http://localhost:8000 (interactive docs at http://localhost:8000/docs)
 
-Both services mount their source code, so code changes reload automatically. Changes to `.env` only reach a container when it is recreated (`docker compose restart` keeps the old values): `docker compose up -d --force-recreate api worker`. `OPENROUTER_*` is read by the worker. After adding npm packages, rebuild the web container with `docker compose up -d --build -V web`.
+The api and worker mount their source code, so code changes reload automatically. Changes to `.env` only reach a container when it is recreated (`docker compose restart` keeps the old values): `docker compose up -d --force-recreate api worker`. `OPENROUTER_*` is read by the worker. After adding npm packages, restart `make web` (or, for the Docker web, `docker compose --profile web up -d --build -V web`).
 
 ### Sign-in
 
@@ -99,7 +103,7 @@ Setup:
 
 1. Google Cloud Console → **APIs & Services**: set the OAuth consent screen to **External** with the scopes `openid email profile`, and publish it (basic scopes need no verification). Create an **OAuth client ID** (Web application) with the redirect URI `http://localhost:3000/api/auth/callback/google` (plus your deployed web URL's `/api/auth/callback/google`).
 2. In `.env`, set `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_SECRET` and `API_AUTH_SECRET` (each secret: `openssl rand -base64 32`), and `AUTH_ALLOWED_DOMAINS` if KSE accounts use more than `kse.org.ua`.
-3. Create the `users`, `course_members` and `course_events` tables: `make db-init`. Then recreate the containers (`docker compose up -d --force-recreate api worker web`).
+3. Create the `users`, `course_members` and `course_events` tables: `make db-init`. Then recreate the containers (`docker compose up -d --force-recreate api worker`) and restart `make web`.
 4. Courses created before sign-in have no lecturer and are visible only to admins. An admin gives them one from the course's team, or: `cd api && uv run python -m app.manage set-lecturer <course_key> <email>`. Setting up such a course again from the dashboard also makes you its lecturer.
 
 If KSE's Workspace admins block unconfigured third-party apps, sign-in shows "Access blocked": ask them to trust the OAuth client ID.
@@ -255,6 +259,8 @@ Each lecture's notes are written by the **lecture-notes agent**, a LangChain dee
   - The page is published to S3. The lecture page shows the agent's progress, and **Stop** cancels the run.
 - **Reading.** The lecture list shows each lecture's status: *No notes*, *Writing*, *Notes ready*, *Readings changed* or *Failed*. It links to `/lectures/<course>/<session>/visual`, which shows the newest published page in a sandboxed iframe; there is no version picker. *Edit* (`/lectures/<course>/<session>/edit`) opens those notes in the editor, and a save replaces them once it is rendered (each save is still a run of its own on the server). Pages are served by `GET /lecture-notes/runs/{run}/site/{path}` with a strict sandbox CSP; any run's link serves the lecture's newest published notes, so a shared link stays current.
 - **Tracking.** Prompts and skills are managed in Langfuse (`make prompts-push` / `prompts-pull`), and each run is one Langfuse trace (`LANGFUSE_TRACING`) with the teacher, the course session and its cost ([Tracing](docs/note-taker/overview.md#tracing)). Each run records the prompt and skill versions it used.
+- **Scheduled notes.** Off by default per course. A teacher connects KSE Hub (OAuth, once) from the course page and picks when notes are written, timed by their Hub timetable: after each lecture, weekly (a weekday and time) or the day before. The worker calls `POST /schedule/tick` every `SCHEDULE_TICK_SECONDS` (300; 0 turns it off); due runs start with `trigger = "schedule"`, and the header's bell tells the teacher when notes are ready, failed or skipped. `KSE_HUB_URL` is optional. See [docs/dev/api.md](docs/dev/api.md).
+- **KSE Courses MCP.** Students and teachers connect their own Claude to their courses (compose service `mcp`, port `MCP_PORT`, 8002; Claude connects to `<MCP_PUBLIC_URL>/mcp`). Sign-in is KSE Google through our own OAuth server. Teachers see their courses; students see only courses they are enrolled in that a teacher turned on ("Claude for students" on the course page: on/off, exam pause, hidden lectures and files), and only the plan, syllabus and reading files, approved excerpts and published notes, never live Moodle. Run `make db-init` for the `mcp_*` tables; the Moodle bot's web service needs `core_user_get_users_by_field` and `core_enrol_get_users_courses`. See [docs/dev/mcp.md](docs/dev/mcp.md).
 - **Storage.** Runs are in Aurora (`lecture_note_runs`, created by `make db-init`) and pages are in S3 under `courses/<id>/lecture-notes/<session>/<run>/`. The worker image includes Quarto.
 
 | Endpoint | Purpose |
@@ -299,7 +305,7 @@ The web app runs on Vercel (project `kse-notes`, root directory `web`). The API 
 - **Instance**: `t4g.medium` (Amazon Linux 2023), repository cloned to `/opt/kse-notes`, Elastic IP. The instance role `kse-notes-ec2` grants `rds-db:connect` (Aurora IAM auth), the S3 bucket, and SSM Session Manager; boto3 gets its credentials from the instance metadata (hop limit 2, so containers reach it). There is no SSH; use Session Manager.
 - **HTTPS**: a CloudFront distribution forwards to port 80 on the instance, with caching disabled. The security group admits port 80 only from CloudFront's origin-facing prefix list.
 - **Secrets**: the SSM SecureString parameter `/kse-notes/env`, which `deploy.sh` writes to `/opt/kse-notes/.env` (mode 600) on every deploy. It holds the variables from `.env.example`, plus `ENVIRONMENT=production`, `PUBLIC_API_URL=https://<distribution>.cloudfront.net` and `CORS_ORIGIN_REGEX` for the Vercel domains.
-- **Deploy**: automatic. After CI passes on `main`, the [Deploy workflow](.github/workflows/deploy.yml) runs `deploy.sh <sha>` on the instance over SSM and checks that `/health` reports that commit. To roll back, run the workflow by hand with an older ref. By hand on the instance: `sudo /opt/kse-notes/scripts/aws/deploy.sh [ref]` (default `main`); it checks out the ref and rebuilds the containers. Uploads live in the `uploads` Docker volume and survive deploys and reboots.
+- **Deploy**: automatic. After CI passes on `main`, the [Deploy workflow](.github/workflows/deploy.yml) runs `deploy.sh <sha>` on the instance over SSM and checks that `/health` reports that commit. To roll back, run the workflow by hand with an older ref. By hand on the instance: `sudo /opt/kse-notes/scripts/aws/deploy.sh [ref]` (default `main`); it checks out the ref and restarts the containers on that commit's images from GHCR (`ghcr.io/1butenko/kse-notes-{api,worker}:<sha>`, pushed by the Deploy workflow), building them on the instance only when the registry has none. Uploads live in the `uploads` Docker volume and survive deploys and reboots.
 - **Schema**: after a schema change, run `make db-init` once (or `docker compose -f compose.prod.yaml exec api python -m app.manage init-db` on the instance).
 - **Vercel**: set `API_URL` and `NEXT_PUBLIC_API_URL` to the CloudFront URL (`NEXT_PUBLIC_API_URL` is read at build time, so redeploy after changing it), `API_AUTH_SECRET` (the same value as on the instance), `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_ALLOWED_DOMAINS` and `AUTH_TRUST_HOST=true`. Add `https://<vercel-domain>/api/auth/callback/google` to the OAuth client's redirect URIs.
 

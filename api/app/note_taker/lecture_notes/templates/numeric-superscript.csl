@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- KSE lecture notes: a reading is cited as a small superscript number (¹) that links to the
+     numbered list of sources at the end of the page. The text never carries a title, an author
+     or a file name, not even on hover: titles are only in that list. -->
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>KSE lecture notes: numbered superscript</title>
+    <id>kse-lecture-notes-numeric-superscript</id>
+    <updated>2026-12-16T00:00:00+00:00</updated>
+  </info>
+  <citation collapse="citation-number">
+    <sort>
+      <key variable="citation-number"/>
+    </sort>
+    <layout vertical-align="sup" delimiter=",">
+      <text variable="citation-number"/>
+    </layout>
+  </citation>
+  <bibliography second-field-align="flush">
+    <layout>
+      <text variable="citation-number" suffix=". "/>
+      <text variable="title"/>
+    </layout>
+  </bibliography>
+</style>

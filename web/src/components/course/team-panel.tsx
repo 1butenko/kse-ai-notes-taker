@@ -419,6 +419,11 @@ export function describeEvent(event: CourseEvent): string {
       return `made ${String(d.email)} the lecturer`;
     case "course_started_over":
       return "started the course over";
+    case "student_ai_access_changed":
+      if (!d.enabled) return "closed the course to students' Claude";
+      return d.paused_until
+        ? "paused students' Claude access"
+        : "opened the course to students' Claude";
     default:
       return event.kind;
   }

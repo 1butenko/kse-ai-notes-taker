@@ -29,6 +29,15 @@ When in doubt, ask: is there one idea here the student will use later? If so, ho
 
 A good hook is **concrete** (a thing, a number, a person, a moment), **surprising** for this audience, and **leads straight into the first concept**. Its last sentence hands over: the question this lecture answers.
 
+## Don't give the answer away
+
+If the hook asks the reader something ("which of these is a function?", "how many?", "what happens next?"), the reader answers it, not the text. Make it **try first** (Device 3): show the choices, let them pick, and reveal the answer only after they do. A static picture with a paragraph that explains what it shows is a textbook figure, not a hook.
+
+| Bad | Good |
+|-----|------|
+| Two parabolas in a figure, then "one of them is an impostor: the sideways one gives two outputs" | The two graphs as A and B, "Which one is $y = f(x)$?", a choice, then the vertical-line test drawn on both and the verdict |
+| "Most people think the answer is 50%. It is actually 67%." | "Guess the chance", a slider, then the true value next to theirs |
+
 ## Shape and length
 
 - One `::: {.hook}` div at the very top of the body, before the `learning-goals` callout and before any `##`. One per note.
@@ -115,9 +124,64 @@ This lecture is about how: tests that measure what "random" looks like.
 :::
 ````
 
+### Pick one: which picture is right?
+
+When the surprise is in a picture, show the candidates side by side and let the reader choose by
+clicking the graph itself. Use the two-graph template from `ojs-interactive`: both graphs in one
+card, each whole graph a button, the verdict (`data-right`, `data-wrong`) shown by the page in a
+green or red alert after the click. The rest of the hook appears only after the click, so the
+question goes above the card, and the prose must not name the answer.
+Math in the graphs and the verdict is Unicode (x², −1), never `$...$`.
+
+````markdown
+::: {.hook}
+Two curves, one question. Only one of them is allowed to call itself $y = f(x)$.
+Click the graph you think it is.
+
+```{ojs}
+//| echo: false
+viewof pick = {
+  const t = d3.range(-2, 2.001, 0.05);
+  const graphs = [
+    {key: "A", points: t.map(x => ({x, y: x * x})), alt: "Graph A: the parabola y = x²"},
+    {key: "B", points: t.map(y => ({x: y * y, y})), alt: "Graph B: the sideways parabola x = y²"}
+  ];
+  const card = html`<div class="graph-choice" role="radiogroup" aria-label="Which graph is y = f(x)?"
+    data-answer="A"
+    data-right="Graph A gives one output for every input: at x = 1 it gives only y = 1."
+    data-wrong="Graph B gives two outputs for one input: at x = 1 it gives y = 1 and y = −1, so y is not a function of x."></div>`;
+  card.value = null;
+  const buttons = graphs.map(g => {
+    const plot = Plot.plot({
+      width: 340, height: 220, marginLeft: 36, marginBottom: 36, ariaLabel: g.alt,
+      x: {domain: [-3, 4], label: "input x →", labelOffset: 30}, y: {domain: [-3, 4], label: "y"},
+      marks: [
+        Plot.ruleX([0], {strokeOpacity: 0.3}), Plot.ruleY([0], {strokeOpacity: 0.3}),
+        Plot.line(g.points, {x: "x", y: "y", stroke: "steelblue", strokeWidth: 2})
+      ]
+    });
+    const button = html`<button type="button" class="graph-choice-option" role="radio" aria-checked="false" aria-label=${g.alt} data-key=${g.key}>${plot}<span class="graph-choice-caption">${g.key}</span></button>`;
+    button.onclick = () => {
+      card.value = g.key;
+      for (const b of buttons) b.setAttribute("aria-checked", String(b === button));
+      card.dispatchEvent(new Event("input", {bubbles: true}));
+    };
+    return button;
+  });
+  card.append(...buttons);
+  return card;
+}
+```
+
+That one rule decides which rules are functions. This lecture asks: when is a rule a function,
+and what do its domain, range and graph show you?
+:::
+````
+
 ## Checklist
 
 - Needed? If not, no hook at all.
 - Exactly one kind and one device; no heading, no callout.
+- A question in the hook is the reader's to answer: try first, and the text never gives the answer before they choose.
 - Concrete, true and linked; every image keeps its `Source:` link.
 - The last sentence asks the question this lecture answers.

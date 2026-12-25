@@ -16,7 +16,7 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
-from app import db, storage
+from app import db, schedule, storage, team
 from app.note_taker.progress import Progress
 
 STALE_AFTER = timedelta(minutes=45)
@@ -24,7 +24,7 @@ FIRST_STEP = "Reading the lecture"
 RUN_COLUMNS = (
     "id, course_id, session_id, session_label, status, step, todos, actions, report, error,"
     " s3_prefix, files, readings_fingerprint, model, prompt_versions, langfuse_trace_id, renders,"
-    " kind, edited_from, edited_by, motivation, started_at, finished_at"
+    " kind, edited_from, edited_by, motivation, trigger, started_at, finished_at"
 )
 
 # Set by POST /lecture-notes/runs/{id}/cancel; checked before every model call and render.
@@ -32,9 +32,15 @@ CANCEL: dict[UUID, threading.Event] = {}
 
 
 def start_run(
-    conn: Any, course_id: UUID, session_id: str, label: str, fingerprint: str
+    conn: Any,
+    course_id: UUID,
+    session_id: str,
+    label: str,
+    fingerprint: str,
+    trigger: str = "manual",
 ) -> dict[str, Any] | None:
-    """Create a `running` row, or return None when this lecture already has a live run."""
+    """Create a `running` row, or return None when this lecture already has a live run.
+    `trigger`: `manual` (the teacher) or `schedule` (app/schedule.py)."""
     live = conn.execute(
         "SELECT 1 FROM lecture_note_runs WHERE course_id = %s AND session_id = %s"
         " AND status = 'running' AND started_at > now() - %s",
@@ -44,9 +50,9 @@ def start_run(
         return None
     return conn.execute(
         "INSERT INTO lecture_note_runs"
-        " (course_id, session_id, session_label, step, readings_fingerprint)"
-        f" VALUES (%s, %s, %s, %s, %s) RETURNING {RUN_COLUMNS}",
-        (course_id, session_id, label, FIRST_STEP, fingerprint),
+        " (course_id, session_id, session_label, step, readings_fingerprint, trigger)"
+        f" VALUES (%s, %s, %s, %s, %s, %s) RETURNING {RUN_COLUMNS}",
+        (course_id, session_id, label, FIRST_STEP, fingerprint, trigger),
     ).fetchone()
 
 
@@ -96,11 +102,13 @@ def finish_run(
         columns[key] = Jsonb(value) if json_column and value is not None else value
     assignments = ", ".join(f"{key} = %s" for key in columns)
     with db.transaction() as conn:
-        conn.execute(
+        finished = conn.execute(
             f"UPDATE lecture_note_runs SET {assignments}, finished_at = now()"
-            " WHERE id = %s AND status = 'running'",
+            " WHERE id = %s AND status = 'running' RETURNING trigger",
             (*columns.values(), run_id),
-        )
+        ).fetchone()
+        if finished and finished["trigger"] == "schedule":
+            schedule.record_outcome(conn, run_id, status, error)
 
 
 def fail_interrupted_runs() -> int:
@@ -177,6 +185,8 @@ def execute_run(
             bundle = load_lecture(
                 settings.uploads_dir, course, session_id, settings.lecture_notes_max_chars
             )
+            bundle.lecturer = team.lecturer_name(course)
+            bundle.web_url = settings.public_web_url
             if not bundle.readings:
                 raise ValueError("None of this lecture's readings has text the agent can read")
             action.detail = f"{len(bundle.readings)} reading(s)"

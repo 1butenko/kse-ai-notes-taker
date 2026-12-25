@@ -1,0 +1,28 @@
+```{ojs}
+//| echo: false
+viewof origin = Inputs.range([20, 40], {value: 30, step: 1, label: "Forecast origin (month)"})
+```
+
+```{ojs}
+//| echo: false
+//| label: fig-split
+//| fig-cap: "Training data (blue) before the origin, test data (dashed) after it, and a naive forecast whose interval widens with the horizon (illustrative data)"
+{
+  const series = d3.range(48).map(t => ({t, y: 10 + 0.2 * t + 3 * Math.sin(2 * Math.PI * t / 12)}));
+  const last = series[origin - 1].y;
+  const forecast = d3.range(origin, 48).map(t => {
+    const h = Math.sqrt(t - origin + 1);
+    return {t, y: last, lo: last - 1.5 * h, hi: last + 1.5 * h};
+  });
+  return Plot.plot({
+    x: {label: "Month"}, y: {label: "Value"},
+    marks: [
+      Plot.areaY(forecast, {x: "t", y1: "lo", y2: "hi", fill: "orange", fillOpacity: 0.2}),
+      Plot.line(series.filter(d => d.t < origin), {x: "t", y: "y", stroke: "steelblue"}),
+      Plot.line(series.filter(d => d.t >= origin - 1), {x: "t", y: "y", stroke: "gray", strokeDasharray: "4 3"}),
+      Plot.line(forecast, {x: "t", y: "y", stroke: "orange", strokeWidth: 2}),
+      Plot.ruleX([origin - 0.5])
+    ]
+  });
+}
+```

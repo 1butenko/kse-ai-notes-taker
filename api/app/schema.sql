@@ -181,3 +181,182 @@ WHERE NOT EXISTS (
     SELECT 1 FROM course_events e
     WHERE e.course_id = r.course_id AND e.details ->> 'run_id' = r.id::text
 );
+
+-- What started an agent run: the teacher (`manual`) or the course's schedule (`schedule`).
+ALTER TABLE lecture_note_runs ADD COLUMN IF NOT EXISTS trigger text NOT NULL DEFAULT 'manual';
+
+-- Scheduled generation (app/schedule.py): off by default. `after_lecture` writes lecture N+1's
+-- notes when lecture N ends; `weekly` writes next week's lectures on `weekday` at `run_at`.
+-- `daily` writes each lecture the day before it at `run_at`.
+-- Notifications go to `updated_by`, who turned it on (a shared course has no owner).
+CREATE TABLE IF NOT EXISTS course_schedules (
+    course_id              uuid PRIMARY KEY REFERENCES courses (id) ON DELETE CASCADE,
+    enabled                boolean NOT NULL DEFAULT false,
+    mode                   text NOT NULL DEFAULT 'weekly',
+    weekday                smallint NOT NULL DEFAULT 4 CHECK (weekday BETWEEN 0 AND 6),
+    run_at                 time NOT NULL DEFAULT '18:00',
+    timezone               text NOT NULL DEFAULT 'Europe/Kyiv',
+    -- The course's name in the teacher's KSE Hub schedule.
+    hub_course             text,
+    notify                 boolean NOT NULL DEFAULT true,
+    lectures_refreshed_at  timestamptz,
+    lectures_error         text,
+    updated_by             uuid REFERENCES users (id),
+    updated_at             timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE course_schedules DROP CONSTRAINT IF EXISTS course_schedules_mode_check;
+ALTER TABLE course_schedules ADD CONSTRAINT course_schedules_mode_check
+    CHECK (mode IN ('after_lecture', 'weekly', 'daily'));
+
+-- The course's lectures from KSE Hub, in order; `session_id` is the plan lecture it matched.
+CREATE TABLE IF NOT EXISTS course_lectures (
+    course_id  uuid NOT NULL REFERENCES courses (id) ON DELETE CASCADE,
+    starts_at  timestamptz NOT NULL,
+    ends_at    timestamptz NOT NULL,
+    kind       text NOT NULL DEFAULT '',
+    room       text NOT NULL DEFAULT '',
+    session_id text,
+    PRIMARY KEY (course_id, starts_at)
+);
+
+-- One planned generation per lecture.
+CREATE TABLE IF NOT EXISTS scheduled_generations (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    course_id  uuid NOT NULL REFERENCES courses (id) ON DELETE CASCADE,
+    session_id text NOT NULL,
+    due_at     timestamptz NOT NULL,
+    status     text NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'started', 'skipped', 'failed', 'done')),
+    run_id     uuid REFERENCES lecture_note_runs (id) ON DELETE SET NULL,
+    reason     text,
+    attempts   int NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (course_id, session_id)
+);
+
+CREATE INDEX IF NOT EXISTS scheduled_generations_due_idx
+    ON scheduled_generations (due_at) WHERE status = 'pending';
+
+-- In-app notifications (the dashboard's bell).
+CREATE TABLE IF NOT EXISTS notifications (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    course_key text NOT NULL,
+    session_id text,
+    run_id     uuid REFERENCES lecture_note_runs (id) ON DELETE SET NULL,
+    kind       text NOT NULL CHECK (kind IN ('notes_ready', 'notes_failed', 'skipped')),
+    title      text NOT NULL DEFAULT '',
+    detail     text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    read_at    timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, created_at DESC);
+
+-- KSE Hub (api.kse.today/mcp) sign-in: OAuth with PKCE and dynamic client registration; each
+-- teacher connects once. Tokens are encrypted with a key derived from API_AUTH_SECRET.
+CREATE TABLE IF NOT EXISTS hub_clients (
+    redirect_uri text PRIMARY KEY,
+    client_id    text NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS hub_oauth_states (
+    state        text PRIMARY KEY,
+    user_id      uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    verifier     text NOT NULL,
+    redirect_uri text NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS hub_tokens (
+    user_id       uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    -- The registered client the tokens were issued to (hub_clients), needed to refresh them.
+    client_id     text NOT NULL,
+    access_token  text NOT NULL,
+    refresh_token text,
+    expires_at    timestamptz,
+    connected_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- KSE Courses MCP (app/mcp_server): Claude connects as an OAuth client; people sign in with their
+-- KSE Google account. Tokens and codes are stored as SHA-256 hashes, never in the clear.
+CREATE TABLE IF NOT EXISTS mcp_clients (
+    client_id  text PRIMARY KEY,
+    -- The registration (RFC 7591 client metadata, including any client secret) as JSON.
+    info       jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- A sign-in between our /authorize and Google's callback, then the consent page. Single use.
+CREATE TABLE IF NOT EXISTS mcp_pending (
+    id             text PRIMARY KEY,
+    client_id      text NOT NULL REFERENCES mcp_clients (client_id) ON DELETE CASCADE,
+    params         jsonb NOT NULL,
+    google_verifier text NOT NULL,
+    nonce          text NOT NULL,
+    -- Set once Google has said who the user is; the consent page then finishes the sign-in.
+    user_id        uuid REFERENCES users (id) ON DELETE CASCADE,
+    created_at     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS mcp_codes (
+    code_hash  text PRIMARY KEY,
+    client_id  text NOT NULL REFERENCES mcp_clients (client_id) ON DELETE CASCADE,
+    user_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    data       jsonb NOT NULL,
+    expires_at timestamptz NOT NULL
+);
+
+-- Access and refresh tokens. `grant_id` ties a refresh token to the access tokens it made, so
+-- revoking either revokes the whole grant.
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+    token_hash text PRIMARY KEY,
+    kind       text NOT NULL CHECK (kind IN ('access', 'refresh')),
+    grant_id   uuid NOT NULL,
+    client_id  text NOT NULL REFERENCES mcp_clients (client_id) ON DELETE CASCADE,
+    user_id    uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    scopes     text[] NOT NULL DEFAULT '{}',
+    resource   text,
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS mcp_tokens_grant_idx ON mcp_tokens (grant_id);
+CREATE INDEX IF NOT EXISTS mcp_tokens_user_idx ON mcp_tokens (user_id);
+
+-- Whether a course's students may read it through the MCP: off until a teacher turns it on.
+-- `paused_until` hides it from students for a while (an exam); `excluded` lists file paths
+-- (<course>/reading/<name>) and lecture session ids students must not get.
+CREATE TABLE IF NOT EXISTS mcp_course_access (
+    course_key   text PRIMARY KEY,
+    enabled      boolean NOT NULL DEFAULT false,
+    paused_until timestamptz,
+    excluded     text[] NOT NULL DEFAULT '{}',
+    updated_by   uuid REFERENCES users (id),
+    updated_at   timestamptz NOT NULL DEFAULT now()
+);
+
+-- Which Moodle courses a user is enrolled in, as the bot last read it.
+CREATE TABLE IF NOT EXISTS mcp_enrolments (
+    user_id      uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    course_keys  text[] NOT NULL DEFAULT '{}',
+    refreshed_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- One row per tool call: who, which course, which tool and item. Never the content.
+CREATE TABLE IF NOT EXISTS mcp_calls (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id    uuid REFERENCES users (id) ON DELETE SET NULL,
+    client_id  text,
+    course_key text,
+    tool       text NOT NULL,
+    item       text,
+    role       text,
+    ok         boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS mcp_calls_course_idx ON mcp_calls (course_key, created_at DESC);
+CREATE INDEX IF NOT EXISTS mcp_calls_user_idx ON mcp_calls (user_id, created_at DESC);

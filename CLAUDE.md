@@ -1,6 +1,6 @@
 # KSE AI Notes Taker
 
-Monorepo: `api/` (FastAPI, Python 3.12, uv; `api/app/worker` is the model-calling worker) and `web/` (Next.js App Router, TypeScript, Tailwind, shadcn/ui). Run everything with `make up` (Docker Compose). Read `README.md` first and `docs/note-taker/` for the AI Note Taker.
+Monorepo: `api/` (FastAPI, Python 3.12, uv; `api/app/worker` is the model-calling worker) and `web/` (Next.js App Router, TypeScript, Tailwind, shadcn/ui). Run the api and worker with `make up` (Docker Compose) and the web on the host with `make web` (Turbopack). Read `README.md` first and `docs/note-taker/` for the AI Note Taker.
 
 ## UI: shadcn components only
 
@@ -23,5 +23,5 @@ The Docs GitHub workflow keeps them current: on every pull request Claude update
 ## Working here
 
 - Use the project skill `kse-notes-taker` (`.claude/skills/kse-notes-taker`) for commands, layout and conventions.
-- Web package manager is npm (`package-lock.json`); the Docker web container needs a rebuild after adding packages: `docker compose up -d --build -V web`.
+- Web package manager is npm (`package-lock.json`); after adding packages restart `make web` (the optional Docker web needs `docker compose --profile web up -d --build -V web`).
 - Never commit `.env`.

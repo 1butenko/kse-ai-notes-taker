@@ -28,6 +28,7 @@ import {
   attachFile,
   fileName,
   uploadFiles,
+  uploadLectureFiles,
   type PlanView,
   type SavedFile,
   type SessionView,
@@ -44,6 +45,9 @@ type AddMaterialDialogProps = {
 
 const isPdf = (path: string) => /\.pdf$/i.test(path);
 
+// What a note can be written from: PDF, Word and plain-text formats.
+const LECTURE_ACCEPT = ".pdf,.docx,.md,.txt,.tex,.qmd";
+
 export function AddMaterialDialog({
   course,
   courseId,
@@ -53,6 +57,7 @@ export function AddMaterialDialog({
   onUploaded,
 }: AddMaterialDialogProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const lectureInputRef = useRef<HTMLInputElement>(null);
   const openFile = useFileViewer();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -108,12 +113,20 @@ export function AddMaterialDialog({
     });
   };
 
+  const onLectureUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (picked.length === 0) return;
+    run(async () => onPlan(await uploadLectureFiles(course, entry.id, picked)));
+  };
+
   return (
     <>
       <Button
-        variant="outline"
-        size="sm"
-        className="self-start"
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Add material"
+        title="Add material"
         onClick={() => {
           setError(null);
           setCropping(null);
@@ -121,7 +134,6 @@ export function AddMaterialDialog({
         }}
       >
         <PlusIcon />
-        Add material
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -134,10 +146,32 @@ export function AddMaterialDialog({
           </DialogHeader>
 
           <input ref={inputRef} type="file" multiple onChange={onUpload} className="hidden" />
-          <Button disabled={pending} onClick={() => inputRef.current?.click()}>
-            <UploadIcon />
-            {pending ? "Saving…" : "Upload file"}
-          </Button>
+          <input
+            ref={lectureInputRef}
+            type="file"
+            multiple
+            accept={LECTURE_ACCEPT}
+            onChange={onLectureUpload}
+            className="hidden"
+          />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button disabled={pending} onClick={() => inputRef.current?.click()}>
+              <UploadIcon />
+              {pending ? "Saving…" : "Upload course reading"}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => lectureInputRef.current?.click()}
+            >
+              <UploadIcon />
+              Upload for this lecture only
+            </Button>
+          </div>
+          <p className="-mt-2 text-xs text-muted-foreground">
+            Lecture-only files (slides, handouts, your notes) are used for this note alone and are
+            never matched to other lectures.
+          </p>
 
           <Separator />
 

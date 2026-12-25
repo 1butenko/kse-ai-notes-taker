@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ArrowLeftIcon, CircleAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import { LectureFilesDrop } from "@/components/course/lecture-files-drop";
 import { PanelTitle } from "@/components/course/materials-panel";
 import { AddMaterialDialog } from "@/components/dashboard/add-material-dialog";
 import { FileRow } from "@/components/dashboard/course-plan";
@@ -69,8 +68,6 @@ function ReadingsSection({ plan, entry, readingFiles, onPlan, onUploaded }: Read
   };
   const { session } = entry;
   const materials = plan.transcript?.learning_materials ?? [];
-  const shared = entry.files.filter((f) => !f.lecture_only);
-  const own = entry.files.filter((f) => f.lecture_only);
   const cited = session.required_readings.length + session.optional_readings.length;
 
   return (
@@ -110,27 +107,11 @@ function ReadingsSection({ plan, entry, readingFiles, onPlan, onUploaded }: Read
         </div>
       )}
 
-      <div className="flex flex-col gap-3 border-b pb-4">
-        <PanelTitle id="readings-title" title="Readings" count={shared.length} />
-        <p className="-mt-2 text-xs text-muted-foreground">
-          Course readings the note is written from.
-        </p>
-        <SessionProposals proposals={entry.proposals} course={plan.course} update={update} />
-        {shared.length > 0 ? (
-          <ItemGroup aria-labelledby="readings-title" className="gap-2">
-            {shared.map((file) => (
-              <FileRow
-                key={file.path}
-                file={file}
-                label="Detach"
-                onRemove={() => update(() => detachFile(plan.course, entry.id, file.path))}
-              />
-            ))}
-          </ItemGroup>
-        ) : (
-          <p className="text-sm text-muted-foreground">None yet.</p>
-        )}
-        <div>
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="readings-title" className="text-base">
+            Readings
+          </h2>
           <AddMaterialDialog
             course={plan.course}
             courseId={courseId}
@@ -140,23 +121,21 @@ function ReadingsSection({ plan, entry, readingFiles, onPlan, onUploaded }: Read
             onUploaded={onUploaded}
           />
         </div>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        <PanelTitle id="own-files-title" title="This lecture only" count={own.length} />
-        {own.length > 0 && (
-          <ItemGroup aria-labelledby="own-files-title" className="gap-2">
-            {own.map((file) => (
+        <SessionProposals proposals={entry.proposals} course={plan.course} update={update} />
+        {entry.files.length > 0 ? (
+          <ItemGroup aria-labelledby="readings-title" className="gap-2">
+            {entry.files.map((file) => (
               <FileRow
                 key={file.path}
                 file={file}
-                label="Delete"
+                label={file.lecture_only ? "Delete" : "Detach"}
                 onRemove={() => update(() => detachFile(plan.course, entry.id, file.path))}
               />
             ))}
           </ItemGroup>
+        ) : (
+          <p className="text-sm text-muted-foreground">None yet.</p>
         )}
-        <LectureFilesDrop course={plan.course} sessionId={entry.id} onPlan={onPlan} />
       </div>
     </aside>
   );

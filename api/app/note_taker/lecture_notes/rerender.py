@@ -20,7 +20,7 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
-from app import db, storage
+from app import db, storage, team
 from app.note_taker.lecture_notes.build import CHROME_TEXT, Runner, default_runner
 from app.note_taker.lecture_notes.readings import load_lecture
 from app.note_taker.lecture_notes.runs import publish
@@ -48,7 +48,12 @@ def old_sign_off(page: str) -> str | None:
 def front_references(front: str) -> list[dict] | None:
     """The CSL references a published front matter carries (`references: [...]`, one line)."""
     match = re.search(r"^references: (.*)$", front, re.M)
-    return None if match is None else json.loads(match[1])
+    if match is None:
+        return None
+    # The sources' links (`URL`) are not part of a citation: a version renders with today's.
+    return [
+        {key: value for key, value in item.items() if key != "URL"} for item in json.loads(match[1])
+    ]
 
 
 @dataclass
@@ -91,7 +96,10 @@ def render_and_publish(
     bundle = load_lecture(
         settings.uploads_dir, course, session_id, settings.lecture_notes_max_chars
     )
-    if front_references(front) != bundle.references():
+    bundle.lecturer = team.lecturer_name(course)
+    bundle.web_url = settings.public_web_url
+    # Older versions carry the readings' raw titles; the same readings still match.
+    if front_references(front) not in (bundle.references(), bundle.references(clean=False)):
         raise ValueError(
             "The lecture's readings changed since this version, so its citations would point at "
             "other readings. Write the notes again instead."

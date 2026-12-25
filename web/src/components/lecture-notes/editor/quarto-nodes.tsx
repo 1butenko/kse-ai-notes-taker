@@ -45,7 +45,7 @@ import { cn } from "@/lib/utils";
 import { useNotesEditor } from "./context";
 import { DiagramPreview } from "./diagram-preview";
 import { CitationEditor, TargetList } from "./inline-pickers";
-import { useRenameReferences, xrefLabel } from "./references";
+import { citationNumbers, useRenameReferences, xrefLabel } from "./references";
 
 type Element = PlateElementProps["element"];
 
@@ -102,7 +102,17 @@ export const CALLOUTS: Record<string, { label: string; icon: LucideIcon }> = {
   "callout-caution": { label: "Caution", icon: OctagonAlertIcon },
 };
 
-type DivKind = "callout" | "theorem" | "tabs" | "columns" | "column" | "margin" | "other";
+type DivKind =
+  | "callout"
+  | "theorem"
+  | "tabs"
+  | "columns"
+  | "column"
+  | "margin"
+  | "quiz"
+  | "question"
+  | "explanation"
+  | "other";
 
 function kindOf(attrs: Attrs): DivKind {
   if (attrs.classes.some((c) => c in CALLOUTS)) return "callout";
@@ -111,6 +121,9 @@ function kindOf(attrs: Attrs): DivKind {
   if (attrs.classes.includes("columns")) return "columns";
   if (attrs.classes.includes("column")) return "column";
   if (attrs.classes.some((c) => c === "column-margin" || c === "aside")) return "margin";
+  if (attrs.classes.includes("quiz")) return "quiz";
+  if (attrs.classes.includes("question")) return "question";
+  if (attrs.classes.includes("explanation")) return "explanation";
   return "other";
 }
 
@@ -339,11 +352,36 @@ function TabsDiv(props: PlateElementProps) {
   );
 }
 
+// The page shows a quiz one question at a time (templates/notes-head.html); the editor shows
+// every question, its choices (the right one marked `[...]{.correct}`) and its explanation.
+const QUIZ_PARTS = {
+  quiz: { label: "Quiz", className: "my-6 flex flex-col gap-3 rounded-xl border p-4" },
+  question: { label: "Question", className: "flex flex-col gap-1 rounded-lg border border-dashed p-3" },
+  explanation: {
+    label: "Explanation, shown after the reader checks",
+    className: "mt-1 border-l-2 pl-3 text-muted-foreground",
+  },
+} as const;
+
+function QuizPart({ part, ...props }: PlateElementProps & { part: keyof typeof QUIZ_PARTS }) {
+  return (
+    <PlateElement {...props} className={QUIZ_PARTS[part].className}>
+      <Controls className="text-xs font-medium text-muted-foreground">
+        {QUIZ_PARTS[part].label}
+      </Controls>
+      {props.children}
+    </PlateElement>
+  );
+}
+
 export function QDivElement(props: PlateElementProps) {
   const kind = kindOf(props.element.attrs as Attrs);
   if (kind === "callout") return <Callout {...props} />;
   if (kind === "theorem") return <Theorem {...props} />;
   if (kind === "tabs") return <TabsDiv {...props} />;
+  if (kind === "quiz" || kind === "question" || kind === "explanation") {
+    return <QuizPart {...props} part={kind} />;
+  }
   return (
     <PlateElement
       {...props}
@@ -622,14 +660,19 @@ export function QInlineElement(props: PlateElementProps) {
     editor.tf.focus();
   };
 
-  // What the published page shows: the reading and page, or "Section 2".
-  let label = source;
+  // What the published page shows: the sources' numbers (¹,²), or "Section 2". A citation is
+  // only its numbers, as on the page; its readings show when it is opened.
+  let label: React.ReactNode = source;
+  let hint = source;
   if (citation) {
-    const items = citation.items.map((i) => {
-      const title = notes.references.find((r) => r.id === i.key)?.title ?? i.key;
-      return i.locator ? `${title}, ${i.locator}` : title;
-    });
-    label = citation.bracketed ? `(${items.join("; ")})` : items.join("; ");
+    const numbers = citationNumbers(editor.children as never);
+    label = <sup>{citation.items.map((i) => numbers.get(i.key) ?? "?").join(",")}</sup>;
+    hint = citation.items
+      .map((i) => {
+        const title = notes.references.find((r) => r.id === i.key)?.title ?? i.key;
+        return i.locator ? `${title}, ${i.locator}` : title;
+      })
+      .join("; ");
   } else if (kind === "xref") {
     label = xrefLabel(editor.children as never, source.replace(/^-?@/, ""));
   }
@@ -642,7 +685,7 @@ export function QInlineElement(props: PlateElementProps) {
             nativeButton={false}
             render={
               <span
-                title={source}
+                title={hint}
                 className={cn(
                   "cursor-pointer rounded-sm transition-colors hover:bg-signal-wash",
                   kind === "cite" || kind === "xref"

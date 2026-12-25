@@ -24,14 +24,34 @@ the table of contents, numbering, citations and styling. Never write a `---` met
    student will be able to do. Use a bulleted list; the rows are not numbered.
 3. **Concept sections**: one `##` per big idea from the syllabus subtopics, in teaching order.
    Inside each, `###` for sub-steps. Each section follows: intuition, then the formal statement,
-   then a worked example, then a check-yourself question. Add a visual where it shows something
-   the text alone cannot; a section without one gets none.
+   then a worked example, then a short `.quiz` (see `worked-examples-and-self-check`). Add a
+   visual where it shows something the text alone cannot; a section without one gets none.
 4. **Putting it together**: how the ideas connect, in a short paragraph or table. Use a concept
    map (`{dot}`) only when the ideas connect in more than a straight line. It is the note's one
    overview diagram: no separate roadmap or workflow diagram besides it.
-5. **Summary**: a `callout-important` with the 5 to 8 points a student must remember.
-6. **Key terms**: a two-column table (term, meaning), with the original-language term in
-   brackets when the reading is in another language.
+5. **Summary**: `## Summary {.unnumbered}` with one `::: {.callout-important .summary}`: the
+   5 to 8 points a student must remember, as a bulleted list in the learning goals' shape (a
+   short bold label, then one line). The page draws it as the goals' card in green.
+6. **Test yourself**: `## Test yourself {.unnumbered .test-yourself}` right after the summary,
+   with one `.quiz` of 3 to 4 questions over the whole lecture (all quiz rules apply). The page
+   draws it dark so it stands out, and in reading mode the student finishes the lecture only
+   after answering it. Nothing but the quiz goes in it.
+7. **Key terms**: `## Key terms {.unnumbered}`, a two-column table (term, meaning), with the
+   original-language term in brackets when the reading is in another language.
+
+The sources list at the end of the page is added for you from your citations: never write one,
+and never name a reading's file anywhere in the note.
+
+```markdown
+## Summary {.unnumbered}
+
+::: {.callout-important .summary title="Summary"}
+- **Slope**\
+  How much y changes when x grows by one.
+- **Intercept**\
+  Where the line crosses the y axis.
+:::
+```
 
 ```markdown
 ::: {.callout-note .learning-goals title="What you will learn"}

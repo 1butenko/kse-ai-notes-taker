@@ -1,13 +1,31 @@
-::: {.panel-sidebar}
 ```{ojs}
 //| echo: false
-viewof n = Inputs.range([10, 1000], {step: 10, value: 100, label: "Sample size"})
+viewof c = Inputs.form({
+  a: Inputs.range([-2, 2], {value: 1, step: 0.1, label: "a"}),
+  b: Inputs.range([-2, 2], {value: 1, step: 0.1, label: "b"})
+})
 ```
-:::
 
-::: {.panel-fill}
 ```{ojs}
 //| echo: false
-Plot.rectY(d3.range(n).map(() => d3.randomNormal()()), Plot.binX({y: "count"})).plot()
+//| label: fig-combination
+//| fig-cap: "The combination a·v₁ + b·v₂ for the chosen a and b"
+{
+  const v1 = [2, 1], v2 = [-1, 1];
+  const w = [c.a * v1[0] + c.b * v2[0], c.a * v1[1] + c.b * v2[1]];
+  const arrows = [
+    {x1: 0, y1: 0, x2: v1[0], y2: v1[1], name: "v₁"},
+    {x1: 0, y1: 0, x2: v2[0], y2: v2[1], name: "v₂"},
+    {x1: 0, y1: 0, x2: w[0], y2: w[1], name: "a·v₁ + b·v₂"}
+  ];
+  return Plot.plot({
+    width: 420, aspectRatio: 1,
+    x: {domain: [-6, 6]}, y: {domain: [-6, 6]},
+    color: {legend: true},
+    marks: [
+      Plot.ruleX([0]), Plot.ruleY([0]),
+      Plot.arrow(arrows, {x1: "x1", y1: "y1", x2: "x2", y2: "y2", stroke: "name", strokeWidth: 2})
+    ]
+  });
+}
 ```
-:::

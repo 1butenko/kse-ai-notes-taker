@@ -17,6 +17,8 @@ The API (`api/app/`) serves the web app. It checks who is calling, keeps course 
 | [worker_client.py](../../api/app/worker_client.py), [worker_contract.py](../../api/app/worker_contract.py) | Calls to the worker and their request/response models |
 | [routers/](../../api/app/routers/) | One module per route group (below) |
 | [note_taker/](../../api/app/note_taker/) | The AI Note Taker; see [docs/note-taker/](../note-taker/overview.md) |
+| [schedule.py](../../api/app/schedule.py), [kse_hub.py](../../api/app/kse_hub.py) | Scheduled generation: planning and its tables; the KSE Hub client (OAuth with PKCE, MCP over Streamable HTTP) |
+| [mcp_server/](../../api/app/mcp_server/) | KSE Courses MCP, a separate process (compose `mcp`); see [mcp.md](mcp.md) |
 | [manage.py](../../api/app/manage.py) | `init-db`, `list`, `set-lecturer <key> <email>` |
 
 ## How it works
@@ -28,6 +30,9 @@ The API (`api/app/`) serves the web app. It checks who is calling, keeps course 
 - **Public routes.** Only `lecture_notes.site_router` (the published page files) is open without sign-in. The run id in the URL is unguessable, and the HTML is served in a sandbox.
 - **Long jobs.** Routes that start a model job insert a row (`sync_runs`, `lecture_note_runs`), call the worker, and return 202. The web polls the row.
 - **Lecture notes.** See [lecture-notes.md](../note-taker/lecture-notes.md) for runs. Editing: `POST /lecture-notes/runs/{run}/edits` checks that the version is published and the lecture's readings are unchanged (409 otherwise), validates the body with `validate_body` (422 with `[{line, message}]`), inserts an `edit` run (`runs.start_edit`) and asks the worker to render it (`WorkerClient.edit_lecture_notes`). A worker failure marks the run failed.
+- **Scheduled generation** (`routers/schedule.py`, issue #73). `PUT /schedule/{course}` saves the settings; when on, it reads the teacher's KSE Hub timetable (`kse_hub.timetable`: `get_my_schedule` week by week, since Hub allows at most 7 days per call, for 17 weeks; without a student account, `find_teacher` by email and then `get_schedule` with `teacherId`). Hub gives each class a `period` (1–8), mapped to Kyiv times in `PERIODS` (1 = 08:30, 2 = 10:00, 8 = 19:30 are documented by Hub; the others assume 80-minute classes and a long break after period 3). It keeps the picked course's lectures, matched by English or Ukrainian title or course code (all its classes when Hub doesn't say which are lectures); an unset course is guessed from the app's course name by shared words or initials, pairs them in order with the plan's lectures and re-plans (`schedule.replan`). `after_lecture`: lecture N+1 is written when lecture N ends, the first a week before it. `weekly`: a week's lectures are written the week before on `weekday` at `run_at`. `daily`: each lecture is written the day before it at `run_at`. `POST /schedule/tick` (services only; the worker's clock) settles finished runs, re-reads lectures a day old, and starts due generations through `lecture_notes.start_notes_run(..., trigger="schedule")`, traced as the teacher who turned it on. It skips (and notifies) when readings aren't approved, the lecture has no readings, or it already has notes for its current readings; a busy worker (429) or live run is retried up to 6 ticks. `runs.finish_run` calls `schedule.record_outcome`, which marks the generation and adds a notification when `notify` is on.
+- **KSE Hub.** `api.kse.today/mcp` accepts only per-user OAuth (authorization code + PKCE, dynamic client registration, no client credentials). `POST /hub/authorize {redirect_uri}` registers a client per redirect URI (must be `<CORS origin>/hub/callback`) and returns the authorize URL; the web's `/hub/callback` page posts `{code, state}` to `POST /hub/callback`. `GET /hub/status`, `GET /hub/courses`, `DELETE /hub/connection`.
+- **Notifications.** `GET /notifications` (latest 30), `POST /notifications/read {ids | null}`.
 - **Current version.** `current_run(run_id)` returns the newest succeeded run of the same lecture. `site/{path}` serves that run's files whichever run the link names.
 
 ## Interfaces
@@ -43,6 +48,7 @@ The API (`api/app/`) serves the web app. It checks who is calling, keeps course 
 | `/files` | [files.py](../../api/app/routers/files.py) | Read an uploaded file |
 | `/agent/courses` | [agent.py](../../api/app/routers/agent.py) | The Moodle Note Taker agent: course state, `POST /{course}/sync` |
 | `/team` | [team.py](../../api/app/routers/team.py) | Course members, lecturer hand-over, activity |
+| `/student-ai` | [student_ai.py](../../api/app/routers/student_ai.py) | Whether students' Claude may read the course (the MCP), pause, hidden items |
 | `/lecture-notes` | [lecture_notes.py](../../api/app/routers/lecture_notes.py) | Lecture-notes runs, edits and the published page |
 
 Team routes (any member reads; the lecturer or an admin writes):

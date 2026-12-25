@@ -10,6 +10,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import quote
 
 from deepagents.backends.utils import create_file_data
 
@@ -75,21 +76,61 @@ class LectureBundle:
     readings: list[Reading]
     warnings: list[str] = field(default_factory=list)
     fingerprint: str = ""
+    # Shown in the page's header; set by the caller (`team.lecturer_name`), not from the files.
+    lecturer: str = ""
+    # The web app's address (`PUBLIC_WEB_URL`), set by the caller: the sources list links each
+    # reading to the app's file viewer. Empty: the sources are plain text.
+    web_url: str = ""
 
     @property
     def subtitle(self) -> str:
         return " · ".join(part for part in (self.label, self.date or "") if part)
 
-    def references(self) -> list[dict]:
-        """CSL items for Quarto, so the notes can cite `[@r1, p. 34]`."""
-        return [
-            {
-                "id": r.key,
-                "type": "document",
-                "title": f"{r.title}: {r.label}" if r.label else r.title,
-            }
-            for r in self.readings
-        ]
+    def references(self, clean: bool = True) -> list[dict]:
+        """CSL items for Quarto, so the notes can cite `[@r1, p. 34]`. `clean=False` gives the
+        raw titles (file names) that versions published before `clean_title` carry."""
+
+        def title(r: Reading) -> str:
+            name = clean_title(r.title) if clean else r.title
+            return f"{name}: {r.label}" if r.label else name
+
+        return [{"id": r.key, "type": "document", "title": title(r)} for r in self.readings]
+
+    def bibliography(self) -> list[dict]:
+        """`references()` with each reading's link, for the page's sources list: the course file
+        in the web app's viewer (at the excerpt's first page). A reading the viewer cannot open,
+        or a page rendered without `web_url`, gets no link, so the list never holds a dead one.
+        Citations are matched on `references()`, never on the links."""
+        items = self.references()
+        for item, reading in zip(items, self.readings, strict=True):
+            url = file_link(self.web_url, reading)
+            if url:
+                item["URL"] = url
+        return items
+
+
+# The uploads folders the web app's file viewer (`GET /api/files`, app/routers/files.py) serves
+VIEWABLE_FOLDERS = {"syllabus", "reading", "excerpts", "lecture"}
+
+
+def file_link(web_url: str, reading: Reading) -> str | None:
+    base = web_url.strip().rstrip("/")
+    if not re.match(r"^https?://[^\s/]+", base):
+        return None
+    parts = Path(reading.file).parts
+    if len(parts) < 3 or parts[1] not in VIEWABLE_FOLDERS or reading.file.endswith(".json"):
+        return None
+    url = f"{base}/api/files?path={quote(Path(reading.file).as_posix(), safe='')}"
+    if reading.pdf_start and Path(reading.file).suffix.lower() == ".pdf":
+        url += f"#page={reading.pdf_start}"
+    return url
+
+
+def clean_title(title: str) -> str:
+    """A reading's title as a reader sees it: never a file name (`Practice_session_2.pdf` reads
+    as `Practice session 2`)."""
+    stem = re.sub(r"\.(?:pdf|docx?|pptx?|xlsx?|md|txt|tex|qmd)$", "", title.strip(), flags=re.I)
+    return re.sub(r"[_\s]+", " ", stem).strip() or title
 
 
 def language_code(value: str | None) -> str:
@@ -256,6 +297,11 @@ def brief_markdown(bundle: LectureBundle) -> str:
     for r in bundle.readings:
         covers = r.label or ("PDF pages " + f"{r.pdf_start}–{r.pdf_end}" if r.pdf_start else "")
         lines.append(f"| `@{r.key}` | `{r.path}` | {covers or r.title} | {r.chars} |")
+    lines += [
+        "",
+        "Cite a reading only by its key (`[@r1, p. 3]`, shown as a small number). Never write a "
+        "file name or a file's title into the note.",
+    ]
     if bundle.warnings:
         lines += ["", "## Warnings", "", *[f"- {w}" for w in bundle.warnings]]
     return "\n".join(lines) + "\n"

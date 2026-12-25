@@ -52,6 +52,9 @@
 
   --bs-border-color: var(--border);
   --bs-secondary-color: var(--muted-foreground);
+
+  /* The one vertical rhythm: the space between any two blocks of the text column */
+  --block-gap: 1.5rem;
 }
 
 /* The page sits in the platform's frame: a slim scrollbar in the KSE ink, with no track and no
@@ -89,13 +92,73 @@ h4,
 }
 
 main h2 {
-  margin-top: 2.75rem;
   padding-bottom: 0.4rem;
   border-bottom: 1px solid var(--border);
 }
 
-main h3 {
-  margin-top: 1.75rem;
+/* Block rhythm. The containers of the text column (the page's main and its sections) space
+   their blocks with one gap, and the blocks themselves have no vertical margin: no margins to
+   collapse or add up, so every block (paragraph, heading, callout, figure, graph, quiz) has the
+   same space above as below. A section with margin content is Quarto's grid on wide screens
+   (its row gap); everywhere else it is a flex column. */
+#quarto-document-content,
+#quarto-document-content section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--block-gap);
+}
+
+@media (min-width: 992px) {
+  #quarto-document-content.page-columns,
+  #quarto-document-content section.page-columns {
+    display: grid;
+    gap: var(--block-gap) 0;
+  }
+}
+
+#quarto-document-content > :not(.kse-header, #title-block-header),
+#quarto-document-content section > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* An empty margin holder takes no row (and so no gap) */
+#quarto-document-content .column-margin:empty {
+  display: none;
+}
+
+/* Quarto leaves an empty #bibliography section once the sources move to the page's end */
+#quarto-document-content > section#bibliography:not(:has(.csl-entry)) {
+  display: none;
+}
+
+/* A figure, graph or table adds no space of its own inside its block */
+#quarto-document-content :is(.cell, .quarto-figure, .cell-output-display) :is(figure, .quarto-figure, .cell-output-display) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+#quarto-document-content :is(.cell, .quarto-figure) figcaption {
+  margin-bottom: 0;
+}
+
+/* The note's boxes stay in the text column. Quarto widens any div that holds a citation to the
+   whole screen (page-full); a quiz, callout or the hook never should. */
+#quarto-document-content :is(.quiz, .callout, .hook, .try-it, .panel-tabset, details).page-full,
+#quarto-document-content :is(.quiz, .callout, .hook, .try-it) .page-full {
+  grid-column: body-content !important;
+}
+
+#quarto-document-content :is(.quiz, .question).page-columns {
+  display: flex !important;
+}
+
+#quarto-document-content :is(.callout, .hook, .explanation).page-columns {
+  display: block !important;
+}
+
+#quarto-document-content .quiz .column-margin {
+  display: none;
 }
 
 .header-section-number {
@@ -245,7 +308,6 @@ button:focus-visible,
 
 /* Card */
 .callout.callout-style-default {
-  margin: 1.5rem 0;
   padding: 1rem 0;
   border: 0 !important;
   border-radius: calc(var(--radius) * 1.4) !important;
@@ -605,6 +667,91 @@ form[class^="oi-"] > label {
   font-weight: 500;
 }
 
+/* Toggles (Inputs.radio): a row of chips in the quiz choices' look, the active one filled. The
+   radio stays in the chip, invisible, so the row is a native radio group: Tab reaches it and
+   the arrow keys move between toggles. */
+form[class^="oi-"]:has(input[type="radio"]) {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  justify-content: center;
+}
+
+/* Its name stays for screen readers; the chips say what they do */
+form[class^="oi-"]:has(input[type="radio"]) > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+form[class^="oi-"] > div:has(> label > input[type="radio"]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+form[class^="oi-"] > div > label:has(> input[type="radio"]) {
+  position: relative;
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+
+form[class^="oi-"] > div > label:has(> input[type="radio"]):hover {
+  background: var(--muted);
+}
+
+form[class^="oi-"] > div > label > input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+form[class^="oi-"] > div > label:has(> input[type="radio"]:checked) {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+form[class^="oi-"] > div > label:has(> input[type="radio"]:focus-visible) {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+
+/* The live caption under a graph's toggles (`md` in its own cell) */
+.cell-output-display .ojs-caption {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+/* An OJS cell shows its output, never the leftovers of its hidden code (the copy button) */
+.cell > .code-copy-outer-scaffold:has(> .cell-code.hidden),
+.cell > .cell-code.hidden {
+  display: none;
+}
+
 /* Figures */
 
 .cell-output-display svg,
@@ -612,6 +759,20 @@ figure svg,
 figure img {
   max-width: 100%;
   height: auto;
+}
+
+/* A graph (Observable Plot) spans the text column, keeps its aspect ratio and is centred; its
+   legends and swatches keep their own size. */
+.cell-output-display svg[class^="plot-"]:not([class*="-ramp"]) {
+  display: block;
+  width: 100%;
+  margin-inline: auto;
+  background: transparent !important;
+}
+
+.cell-output-display figure[class^="plot-"] {
+  width: 100%;
+  margin: 0 auto;
 }
 
 figure,
@@ -625,9 +786,48 @@ figcaption {
   color: var(--muted-foreground);
 }
 
+/* Mermaid diagrams: the notes' theme (notes-head.html) in the callouts' Card, the width of the
+   text column. The diagram is centred, keeps its own size and shrinks to fit; its text never
+   gets smaller than the card allows. The block gap spaces it like any other block. */
 pre.mermaid {
-  background: transparent;
+  margin: 0;
+  padding: 0;
   border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+}
+
+#quarto-document-content .cell:has(.mermaid-js) {
+  display: block;
+  max-width: 100%;
+  padding: 1.5rem 1.25rem;
+  overflow-x: auto;
+  border-radius: calc(var(--radius) * 1.4);
+  background: var(--card);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.cell:has(.mermaid-js) :is(.cell-output-display, .cell-output-display > div, figure, figure > div) {
+  display: block;
+  width: 100%;
+  margin: 0;
+}
+
+.cell:has(.mermaid-js) :is(p:empty, figure > p:empty) {
+  display: none;
+}
+
+.cell:has(.mermaid-js) svg.mermaid-js {
+  display: block;
+  max-width: 100% !important;
+  height: auto;
+  margin: 0 auto;
+}
+
+.cell:has(.mermaid-js) figcaption {
+  margin-top: 0.75rem;
 }
 
 mjx-container[display="true"] {
@@ -675,10 +875,15 @@ div.csl-entry {
   line-height: 1.6;
 }
 
-.kse-header-agent {
+.kse-header-lecturer {
   margin-left: auto;
   font-size: 0.85rem;
   color: var(--muted-foreground);
+}
+
+.kse-header-lecturer strong {
+  font-weight: 500;
+  color: var(--foreground);
 }
 
 .kse-footer {
@@ -721,10 +926,14 @@ div.csl-entry {
    text's full width with a muted caption (its source link), and a gentle fade in. */
 
 .hook {
-  margin: 0.5rem 0 2rem;
   font-size: 1.15rem;
   line-height: 1.7;
   animation: hook-in 0.6s ease-out both;
+}
+
+/* The hook's last paragraph or figure adds no space of its own: the block gap follows it */
+.hook > :last-child {
+  margin-bottom: 0;
 }
 
 .hook > p:first-child::first-line {
@@ -778,5 +987,1443 @@ div.csl-entry {
 @media (prefers-reduced-motion: reduce) {
   .hook {
     animation: none;
+  }
+}
+
+/* Quiz (`::: {.quiz}` of `::: {.question}` divs): shadcn's Questionnaire (base-nova) in a Card.
+   The script in notes-head.html shows one question at a time: QuestionnaireProgress, the
+   question as QuestionnaireTitle, its list as QuestionnaireChoices (radio rows), feedback and
+   the explanation after Check, and QuestionnaireActions (Previous, Check / Next). Without the
+   script, the questions read in order with their answers. */
+
+.quiz {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 100%;
+  padding: 1rem;
+  border-radius: calc(var(--radius) * 1.4);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.quiz .question {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.quiz .question[hidden],
+.quiz [hidden] {
+  display: none !important;
+}
+
+.quiz .question > :is(p, ul, ol) {
+  margin: 0;
+}
+
+/* QuestionnaireTitle: text-base font-medium leading-snug */
+.quiz .question > p:first-child {
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.375;
+  text-wrap: pretty;
+}
+
+/* QuestionnaireProgress: text-xs font-medium text-muted-foreground tabular-nums */
+.quiz-progress {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* QuestionnaireChoices and QuestionnaireChoice: light rows in the quiz card, each with its radio
+   dot and no border. A row is a roomy, softly rounded line that tints on hover; the chosen one
+   takes a soft highlight. After Check the right answer turns green and a wrong pick red. The
+   native radio stays in the row, invisible, so the choices are a radio group (Tab reaches it,
+   the arrow keys move). */
+.quiz-choices {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.quiz-choice {
+  --choice-tone: var(--signal);
+  position: relative;
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.8);
+  background: transparent;
+  font-size: 0.95rem;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.quiz-choice:hover {
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+.quiz-choice:has(> input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.quiz-choice:has(> input:checked) {
+  background: color-mix(in oklab, var(--choice-tone) 8%, transparent);
+}
+
+.quiz-choice-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* The radio indicator on the row's left: a ring, filled with a dot when chosen; after Check
+   the right answer and a wrong pick fill in their tones */
+.quiz-choice-indicator {
+  position: relative;
+  display: flex;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in oklab, var(--foreground) 30%, transparent);
+  border-radius: 50%;
+  background: var(--background);
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.quiz-choice-indicator::after {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--background);
+  opacity: 0;
+}
+
+.quiz-choice:has(> input:checked) .quiz-choice-indicator,
+.quiz-choices[data-checked] .quiz-choice[data-result] .quiz-choice-indicator {
+  border-color: var(--choice-tone);
+  background: var(--choice-tone);
+}
+
+.quiz-choice:has(> input:checked) .quiz-choice-indicator::after,
+.quiz-choices[data-checked] .quiz-choice[data-result] .quiz-choice-indicator::after {
+  opacity: 1;
+}
+
+/* Text and inline math flow on one line, wrapping only like a sentence would */
+.quiz-choice-label {
+  display: block;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.45;
+}
+
+.quiz-choice-label p {
+  display: inline;
+  margin: 0;
+}
+
+.quiz-choice-label mjx-container:not([display="true"]) {
+  display: inline-block;
+}
+
+/* After Check: the right answer in the success tone, a wrong pick in the destructive one */
+.quiz-choices[data-checked] .quiz-choice,
+.quiz-choices[data-checked] .quiz-choice-input {
+  cursor: default;
+}
+
+.quiz-choices[data-checked] .quiz-choice:hover {
+  background: transparent;
+}
+
+.quiz-choices[data-checked] .quiz-choice:not([data-result]) {
+  color: var(--muted-foreground);
+}
+
+/* Scoped to a checked question, so they win over the chosen-row styles above */
+.quiz-choices[data-checked] .quiz-choice[data-result="correct"] {
+  --choice-tone: var(--success);
+  background: color-mix(in oklab, var(--success) 10%, transparent);
+}
+
+.quiz-choices[data-checked] .quiz-choice[data-result="incorrect"] {
+  --choice-tone: var(--destructive);
+  background: color-mix(in oklab, var(--destructive) 9%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quiz-choice-indicator {
+    transition: none;
+  }
+}
+
+.quiz-feedback {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.quiz-feedback[data-result="correct"] {
+  color: var(--success);
+}
+
+.quiz-feedback[data-result="incorrect"] {
+  color: var(--destructive);
+}
+
+/* The explanation: QuestionnaireDescription, text-sm text-muted-foreground */
+.quiz .explanation {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.quiz .explanation > :last-child {
+  margin-bottom: 0;
+}
+
+/* Before the script runs (or without it), the right choice is marked */
+.quiz:not(.quiz-ready) .correct {
+  font-weight: 600;
+}
+
+.quiz-result {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+/* QuestionnaireActions with the Button's outline and default variants (size default) */
+.quiz-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.quiz-button {
+  display: inline-flex;
+  height: 2rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 0.625rem;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) - 4px);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s, opacity 0.15s;
+}
+
+.quiz-button:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.quiz-button-default {
+  grid-column: 2;
+  justify-self: end;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.quiz-button-default:hover {
+  background: color-mix(in oklab, var(--primary) 85%, transparent);
+}
+
+.quiz-button-outline {
+  grid-column: 1;
+  justify-self: start;
+  border-color: var(--border);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.quiz-button-outline:hover {
+  background: var(--muted);
+}
+
+/* The student navbar (notes-head.html): the preview toolbar's look, sticky under the page
+   header: the section outline as a ghost button with a menu, the progress and the Reading mode
+   Switch, with a thin progress line along its bottom edge. */
+.kse-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--background) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.kse-navbar-inner {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.375rem 0;
+}
+
+.kse-outline {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+
+.kse-outline-trigger {
+  display: inline-flex;
+  max-width: 100%;
+  height: 2rem;
+  align-items: center;
+  gap: 0.375rem;
+  margin-left: -0.625rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.7);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.kse-outline-trigger:hover,
+.kse-outline-trigger[aria-expanded="true"] {
+  background: var(--muted);
+}
+
+.kse-outline-trigger:focus-visible,
+.kse-outline-item:focus-visible,
+.kse-switch-control:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.kse-outline-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kse-outline-chevron {
+  width: 0.45rem;
+  height: 0.45rem;
+  flex-shrink: 0;
+  margin: -0.2rem 0.15rem 0 0.15rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.6;
+}
+
+.kse-outline-menu {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: -0.625rem;
+  z-index: 40;
+  display: flex;
+  width: min(24rem, 90vw);
+  max-height: 60vh;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding: 0.25rem;
+  border-radius: calc(var(--radius) * 0.9);
+  background: var(--background);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent),
+    0 8px 24px -8px color-mix(in oklab, var(--foreground) 25%, transparent);
+}
+
+.kse-outline-menu[hidden] {
+  display: none;
+}
+
+.kse-outline-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.6);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kse-outline-item:hover {
+  background: var(--muted);
+}
+
+.kse-outline-item[aria-current="true"] {
+  background: var(--accent);
+  font-weight: 500;
+}
+
+.kse-outline-number {
+  min-width: 1.25rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.kse-progress-text {
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* shadcn Switch: a 32×18 track, the thumb slides when checked */
+.kse-switch-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.kse-switch {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kse-switch-control {
+  position: relative;
+  display: inline-flex;
+  width: 2rem;
+  height: 1.15rem;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--border);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.kse-switch-thumb {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 999px;
+  background: var(--background);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+  transform: translateX(0);
+  transition: transform 0.15s;
+}
+
+.kse-switch-control[aria-checked="true"] {
+  background: var(--primary);
+}
+
+.kse-switch-control[aria-checked="true"] .kse-switch-thumb {
+  transform: translateX(calc(2rem - 1rem - 2px));
+}
+
+.kse-progress-bar {
+  height: 2px;
+  margin-bottom: -1px;
+  background: transparent;
+}
+
+.kse-progress-fill {
+  width: 0;
+  height: 100%;
+  background: var(--signal);
+  transition: width 0.2s ease-out;
+}
+
+/* Reading mode: one section at a time */
+[data-kse-hidden] {
+  display: none !important;
+}
+
+/* A block that waits for a graph to be picked (notes-head.html, graph choice) */
+[data-kse-gated] {
+  display: none !important;
+}
+
+/* Previous / Next at the end of a section in reading mode: the Button's outline and default
+   variants, Previous on the left and Next on the right with the next section's name beside it.
+   A section that ends with a check has no Next: a status line says what opens it, and passing
+   the check opens the next section by itself. Finish the lecture on the last section. */
+.kse-pager {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.kse-pager[hidden],
+.kse-pager [hidden] {
+  display: none !important;
+}
+
+.kse-pager-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.kse-pager-end {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.kse-pager .quiz-button {
+  height: 2.25rem;
+  padding: 0 0.875rem;
+}
+
+.kse-pager-icon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m9 18 6-6-6-6'/></svg>") center / contain no-repeat;
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m9 18 6-6-6-6'/></svg>") center / contain no-repeat;
+}
+
+.kse-pager-prev .kse-pager-icon {
+  transform: scaleX(-1);
+}
+
+.kse-pager .quiz-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.kse-pager-caption {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kse-pager-status {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.kse-pager-status[data-state="passed"] {
+  color: var(--success);
+  font-weight: 500;
+}
+
+.kse-pager-done {
+  width: 100%;
+}
+
+@media (max-width: 480px) {
+  .kse-pager-caption {
+    display: none;
+  }
+}
+
+/* Alerts: Ant Design's Alert with an icon (showIcon), an outlined box in the tone with a light
+   wash, a title and an optional description. Used for a graph pick's verdict and in the
+   pager. */
+.kse-alert {
+  --alert-tone: var(--info);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid color-mix(in oklab, var(--alert-tone) 45%, transparent);
+  border-radius: calc(var(--radius) * 0.9);
+  background: color-mix(in oklab, var(--alert-tone) 7%, var(--background));
+  color: var(--foreground);
+  animation: kse-alert-in 0.2s ease-out;
+}
+
+.kse-alert-success {
+  --alert-tone: var(--success);
+  --alert-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/></svg>");
+}
+
+.kse-alert-error {
+  --alert-tone: var(--destructive);
+  --alert-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='m15 9-6 6'/><path d='m9 9 6 6'/></svg>");
+}
+
+.kse-alert-info {
+  --alert-tone: var(--info);
+  --alert-icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='18' height='11' x='3' y='11' rx='2' ry='2'/><path d='M7 11V7a5 5 0 0 1 10 0v4'/></svg>");
+}
+
+.kse-alert-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  margin-top: 0.05rem;
+  background: var(--alert-tone);
+  -webkit-mask: var(--alert-icon) center / contain no-repeat;
+  mask: var(--alert-icon) center / contain no-repeat;
+}
+
+.kse-alert-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.kse-alert-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.kse-alert-success .kse-alert-title,
+.kse-alert-error .kse-alert-title {
+  color: var(--alert-tone);
+}
+
+.kse-alert-description {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+@keyframes kse-alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kse-progress-fill,
+  .kse-switch-thumb {
+    transition: none;
+  }
+
+  .kse-alert {
+    animation: none;
+  }
+}
+
+/* An outline entry past a check that is not passed yet (reading mode) */
+.kse-outline-item[aria-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.kse-outline-item[aria-disabled]:hover {
+  background: transparent;
+}
+
+/* Steps (`::: {.steps}`, one numbered list): Ant Design's vertical Steps, size small, as a clean
+   numbered timeline with no frame. Each step is a numbered circle, a short bold title with one
+   or two lines of why, and its formula on its own line; a thin line joins the circles. */
+.steps > ol {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps > ol > li {
+  position: relative;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0 0 1.25rem 2.5rem;
+  counter-increment: step;
+}
+
+.steps > ol > li:last-child {
+  padding-bottom: 0;
+}
+
+/* The step's icon: a 24px circle with its number, like Ant's small Steps */
+.steps > ol > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0.05rem;
+  left: 0;
+  display: flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--signal);
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--signal);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The tail: from under this circle to the next one */
+.steps > ol > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: calc(1.55rem + 4px);
+  bottom: 4px;
+  left: calc(0.75rem - 0.5px);
+  width: 1px;
+  background: var(--border);
+}
+
+.steps > ol > li > :first-child {
+  margin-top: 0;
+}
+
+.steps > ol > li > :last-child {
+  margin-bottom: 0;
+}
+
+.steps > ol > li p {
+  margin: 0 0 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.95rem;
+}
+
+.steps > ol > li p strong:first-child {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.steps > ol > li mjx-container[display="true"] {
+  margin: 0.375rem 0 0 !important;
+  color: var(--foreground);
+  text-align: left !important;
+}
+
+/* Try it (`::: {.try-it answer="..."}`): a Card holding one form field (Ant's Form.Item, the
+   shadcn Field pattern): the task as its label, the answer box with its Check button, helper
+   the validation state (default, success, error, warning) under it. The answer box is a formula
+   editor like Desmos's (MathLive): it shows the typeset formula as it is built and is edited in
+   place; a calculator button inside it opens a keypad like Khan Academy's. "Show
+   solution" comes after a first attempt, and the solution is a numbered steps timeline. */
+.try-it {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1rem;
+  border-radius: calc(var(--radius) * 1.4);
+  background: var(--card);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+/* Without the script: a plain title in sentence case */
+.try-it:not(.try-it-ready)::before {
+  content: "Try it";
+  color: var(--signal);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+html[lang^="uk"] .try-it:not(.try-it-ready)::before {
+  content: "Спробуйте";
+}
+
+.try-it > p,
+.try-it-label > p {
+  margin: 0;
+}
+
+.try-it [hidden] {
+  display: none !important;
+}
+
+/* The card's title: a lucide pencil-line and "Try it", in sentence case */
+.try-it-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--signal);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.try-it-title-icon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 20h9'/><path d='M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z'/></svg>") center / contain no-repeat;
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 20h9'/><path d='M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z'/></svg>") center / contain no-repeat;
+}
+
+/* The field: label, control, message, help, keypad */
+.try-it-field {
+  --field-tone: var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.try-it-field[data-status="success"] {
+  --field-tone: var(--success);
+}
+
+.try-it-field[data-status="error"] {
+  --field-tone: var(--destructive);
+}
+
+.try-it-field[data-status="warning"] {
+  --field-tone: var(--warning);
+}
+
+/* The label is the task: FieldLabel's weight, the text's size */
+.try-it-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+
+.try-it-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The control: the answer box with Check attached on its right, like Ant's Input with a
+   button addon */
+.try-it-control {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.try-it-box {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 2.75rem;
+  flex: 1;
+  align-items: center;
+  border: 1px solid var(--field-tone);
+  border-radius: calc(var(--radius) * 0.7);
+  background: var(--background);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.try-it-box:focus-within {
+  border-color: color-mix(in oklab, var(--field-tone) 40%, var(--ring));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--field-tone) 22%, transparent);
+}
+
+.try-it-field:not([data-status=""]) .try-it-box:focus-within {
+  border-color: var(--field-tone);
+}
+
+.try-it-field[data-status=""] .try-it-box:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 35%, transparent);
+}
+
+.try-it-input {
+  min-width: 0;
+  height: 2.625rem;
+  flex: 1;
+  padding: 0 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.95rem;
+  outline: none;
+}
+
+/* MathLive's field, in the box's look; its own keyboard toggle and menu are not used */
+math-field.try-it-mathfield {
+  display: block;
+  min-width: 0;
+  flex: 1;
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 1.2rem;
+  outline: none;
+  --caret-color: var(--signal);
+  --selection-background-color: var(--signal-wash);
+  --contains-highlight-background-color: transparent;
+  --placeholder-color: var(--muted-foreground);
+  --placeholder-opacity: 1;
+  --smart-fence-color: var(--muted-foreground);
+}
+
+math-field.try-it-mathfield:focus,
+math-field.try-it-mathfield:focus-within {
+  outline: none;
+}
+
+math-field.try-it-mathfield::part(virtual-keyboard-toggle),
+math-field.try-it-mathfield::part(menu-toggle) {
+  display: none;
+}
+
+math-field.try-it-mathfield::part(placeholder) {
+  font-size: 0.95rem;
+}
+
+/* The state icon inside the box (Ant's hasFeedback): a check or a cross in the tone */
+.try-it-status {
+  display: none;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  margin-right: 0.5rem;
+  background: var(--field-tone);
+}
+
+.try-it-field[data-status="success"] .try-it-status {
+  display: block;
+  -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/></svg>") center / contain no-repeat;
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='m9 12 2 2 4-4'/></svg>") center / contain no-repeat;
+}
+
+.try-it-field:is([data-status="error"], [data-status="warning"]) .try-it-status {
+  display: block;
+  -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='m15 9-6 6'/><path d='m9 9 6 6'/></svg>") center / contain no-repeat;
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='m15 9-6 6'/><path d='m9 9 6 6'/></svg>") center / contain no-repeat;
+}
+
+/* The keypad button inside the box, on the right: a ghost icon button (lucide calculator)
+   that opens the formula keypad */
+.try-it-keypad-toggle {
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  margin-right: 0.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.6);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.try-it-keypad-toggle::before {
+  content: "";
+  width: 1.125rem;
+  height: 1.125rem;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='16' height='20' x='4' y='2' rx='2'/><line x1='8' x2='16' y1='6' y2='6'/><line x1='16' x2='16' y1='14' y2='18'/><path d='M16 10h.01'/><path d='M12 10h.01'/><path d='M8 10h.01'/><path d='M12 14h.01'/><path d='M8 14h.01'/><path d='M12 18h.01'/><path d='M8 18h.01'/></svg>") center / contain no-repeat;
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect width='16' height='20' x='4' y='2' rx='2'/><line x1='8' x2='16' y1='6' y2='6'/><line x1='16' x2='16' y1='14' y2='18'/><path d='M16 10h.01'/><path d='M12 10h.01'/><path d='M8 10h.01'/><path d='M12 14h.01'/><path d='M8 14h.01'/><path d='M12 18h.01'/><path d='M8 18h.01'/></svg>") center / contain no-repeat;
+}
+
+.try-it-keypad-toggle:hover,
+.try-it-keypad-toggle[aria-expanded="true"] {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.try-it-keypad-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.try-it-check.quiz-button {
+  height: auto;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+}
+
+/* The fallback preview of typed TeX (no MathLive) */
+.try-it-preview {
+  min-height: 1.5rem;
+  color: var(--muted-foreground);
+}
+
+.try-it-preview:not(.try-it-preview-ready) {
+  display: none;
+}
+
+/* FieldError / Form.Item's explain line, in the state's tone */
+.try-it-message {
+  margin: 0;
+  color: var(--field-tone);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* The keypad, like Khan Academy's: tabs of keys, the arrows and backspace in a column on the
+   right. Digits on white, operators on the muted tone. */
+.try-it-keypad {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 26rem;
+  padding: 0.5rem;
+  border-radius: calc(var(--radius) * 0.9);
+  background: var(--muted);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.try-it-keypad-tabs {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  border-radius: calc(var(--radius) * 0.7);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+.try-it-keypad-tab {
+  height: 1.75rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.55);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.try-it-keypad-tab[aria-selected="true"] {
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.try-it-keypad-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3rem;
+  gap: 0.375rem;
+}
+
+.try-it-keypad-keys {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.try-it-keypad-nav {
+  display: grid;
+  grid-auto-rows: 2.5rem;
+  gap: 0.375rem;
+}
+
+.try-it-key {
+  display: inline-flex;
+  height: 2.5rem;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.55);
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent), 0 1px 1px rgb(0 0 0 / 0.04);
+  font: inherit;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.try-it-key-op {
+  background: color-mix(in oklab, var(--signal) 6%, var(--background));
+  color: var(--signal);
+  font-size: 0.95rem;
+}
+
+.try-it-key-nav {
+  background: color-mix(in oklab, var(--foreground) 6%, var(--background));
+  color: var(--foreground);
+}
+
+.try-it-key-nav[data-command="submit"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.try-it-key:hover {
+  background: color-mix(in oklab, var(--foreground) 8%, var(--background));
+}
+
+.try-it-key:active {
+  transform: translateY(1px);
+}
+
+.try-it-key-nav[data-command="submit"]:hover {
+  background: color-mix(in oklab, var(--primary) 85%, transparent);
+}
+
+.try-it-key:focus-visible,
+.try-it-keypad-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.try-it-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.try-it-actions .quiz-button {
+  grid-column: auto;
+}
+
+/* Quarto reads .solution as a proof and adds its own "Solution." label; ours replaces it */
+.try-it .solution .proof-title,
+.try-it .solution > p:has(> .proof-title:only-child) {
+  display: none;
+}
+
+.try-it .solution {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--border);
+}
+
+.try-it .solution > :is(p, ol, ul) {
+  margin: 0;
+}
+
+.try-it-solution-title {
+  font-weight: 600;
+}
+
+@media (max-width: 575.98px) {
+  .try-it-control {
+    flex-direction: column;
+  }
+
+  .try-it-keypad {
+    max-width: none;
+  }
+}
+
+/* Summary (`::: {.callout-important .summary}`): the learning-goals Card in green */
+.callout.summary {
+  --summary: var(--success);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--summary) 35%, transparent) !important;
+  background: color-mix(in oklab, var(--summary) 5%, var(--card)) !important;
+}
+
+.callout.summary .callout-icon-container {
+  background: color-mix(in oklab, var(--summary) 15%, transparent) !important;
+  color: var(--summary) !important;
+}
+
+.callout.summary .callout-icon::before {
+  background: var(--summary) !important;
+}
+
+.callout.summary .callout-body > :is(ol, ul) {
+  display: flex;
+  flex-direction: column;
+  margin: 1rem 0 0 !important;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid color-mix(in oklab, var(--summary) 25%, transparent);
+}
+
+.callout.summary .callout-body > :is(ol, ul) > li {
+  margin: 0;
+  padding: 0.625rem 0 0.625rem 1.75rem;
+  position: relative;
+  border-bottom: 1px solid color-mix(in oklab, var(--summary) 18%, transparent);
+}
+
+.callout.summary .callout-body > :is(ol, ul) > li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+/* A check mark in the success tone before each point */
+.callout.summary .callout-body > :is(ol, ul) > li::before {
+  content: "";
+  position: absolute;
+  top: 0.95rem;
+  left: 0.2rem;
+  width: 0.7rem;
+  height: 0.4rem;
+  border-bottom: 2px solid var(--summary);
+  border-left: 2px solid var(--summary);
+  transform: rotate(-45deg);
+}
+
+.callout.summary li > p {
+  margin: 0;
+}
+
+.callout.summary li > p:first-child > strong:first-child {
+  display: block;
+  font-weight: 500;
+}
+
+.callout.summary li > p:first-child > strong:first-child + br {
+  display: none;
+}
+
+.callout.summary li > p {
+  color: var(--muted-foreground);
+}
+
+.callout.summary li > p > strong:first-child {
+  color: var(--foreground);
+}
+
+/* Two graphs to compare (an OJS `viewof` of class graph-choice): both in one Card like the
+   learning goals; each whole graph is the button, the chosen one ringed. */
+.graph-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: calc(var(--radius) * 1.4);
+  background: var(--card);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.graph-choice-option {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+
+.graph-choice-option:hover {
+  background: color-mix(in oklab, var(--muted) 60%, var(--background));
+}
+
+.graph-choice-option:focus-visible {
+  border-color: var(--ring);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+
+.graph-choice-option[aria-checked="true"] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary);
+  background: var(--background);
+}
+
+.graph-choice-option svg {
+  width: 100%;
+  height: auto;
+}
+
+.graph-choice-caption {
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.graph-choice-option[aria-checked="true"] .graph-choice-caption {
+  color: var(--foreground);
+}
+
+/* The pick's result on its graph: the chosen graph ringed green when right, red when wrong */
+.graph-choice-option[data-result="correct"] {
+  border-color: var(--success);
+  box-shadow: 0 0 0 2px var(--success);
+}
+
+.graph-choice-option[data-result="incorrect"] {
+  border-color: var(--destructive);
+  box-shadow: 0 0 0 2px var(--destructive);
+}
+
+/* The verdict sits right under the card */
+.graph-choice + .kse-alert {
+  margin-top: 0.75rem;
+}
+
+/* Test yourself (`.kse-test-yourself`, marked by notes-head.html): the lecture's last check, dark
+   so it is not skipped. The shadcn tokens are turned for a dark surface inside it, so the quiz
+   card, its options and buttons draw white on the KSE ink. */
+#quarto-document-content > section.kse-test-yourself {
+  --background: oklch(23% 0.085 274.9);
+  --foreground: oklch(98.5% 0.004 275);
+  --card: oklch(27.5% 0.08 274.9);
+  --card-foreground: var(--foreground);
+  --primary: oklch(98.5% 0.004 275);
+  --primary-foreground: oklch(21% 0.08 274.9);
+  --secondary: oklch(31% 0.07 275);
+  --muted: oklch(32% 0.07 275);
+  --muted-foreground: oklch(84% 0.025 275);
+  --accent: oklch(34% 0.07 275);
+  --border: oklch(98.5% 0.004 275 / 0.22);
+  --ring: oklch(80% 0.09 264);
+  --signal: oklch(82% 0.09 264);
+  --success: oklch(80% 0.15 152);
+  --destructive: oklch(74% 0.16 25);
+  --info: oklch(80% 0.09 245);
+  grid-column: body-content !important;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.5rem;
+  border-radius: calc(var(--radius) * 1.6);
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: none;
+}
+
+/* Never a full-width grid; hidden in reading mode like any other section */
+#quarto-document-content > section.kse-test-yourself:not([data-kse-hidden], [data-kse-gated]) {
+  display: flex !important;
+}
+
+#quarto-document-content > section.kse-test-yourself > h2 {
+  color: var(--foreground);
+  border-bottom-color: var(--border);
+}
+
+#quarto-document-content > section.kse-test-yourself > :is(p, ul, ol) {
+  color: var(--muted-foreground);
+}
+
+#quarto-document-content > section.kse-test-yourself a {
+  color: var(--signal);
+}
+
+#quarto-document-content > section.kse-test-yourself .quiz {
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+#quarto-document-content > section.kse-test-yourself .quiz-choice {
+  --choice-tone: var(--foreground);
+}
+
+#quarto-document-content > section.kse-test-yourself .quiz-choice:hover {
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+#quarto-document-content > section.kse-test-yourself .quiz-choice:has(> input:checked) {
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+#quarto-document-content > section.kse-test-yourself .quiz-button-outline {
+  background: transparent;
+}
+
+/* Sources at the end: each with a link opens the course file or page in a new tab; one without
+   a link is plain text */
+.csl-entry a.kse-source-link {
+  overflow-wrap: anywhere;
+}
+
+.csl-entry a.kse-source-link::after {
+  content: "";
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-left: 0.25em;
+  vertical-align: -0.05em;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M15 3h6v6'/><path d='M10 14 21 3'/><path d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/></svg>") center / contain no-repeat;
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M15 3h6v6'/><path d='M10 14 21 3'/><path d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/></svg>") center / contain no-repeat;
+}
+
+/* Sliders, selects and text inputs (Observable Inputs): one grid. The label column is wide
+   enough for "a, nonzero coefficient of x²", every slider takes the rest, the number box is
+   the same width everywhere. */
+form[class^="oi-"]:has(> div > input[type="range"]),
+form[class^="oi-"]:has(> div > select),
+form[class^="oi-"]:has(> input),
+form[class^="oi-"]:has(> div > input[type="text"]) {
+  --label-width: 12rem;
+  --input-width: 100%;
+  display: grid !important;
+  grid-template-columns: var(--label-width) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 1rem;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+form[class^="oi-"]:has(> div > input[type="range"]) > label,
+form[class^="oi-"]:has(> div > select) > label {
+  width: auto !important;
+  text-wrap: balance;
+  line-height: 1.3;
+}
+
+form[class^="oi-"] > div:has(> input[type="range"]) {
+  display: flex;
+  width: 100% !important;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+form[class^="oi-"] > div > input[type="range"] {
+  min-width: 0;
+  flex: 1;
+  width: auto !important;
+}
+
+form[class^="oi-"] > div > input[type="number"] {
+  width: 4.5rem !important;
+  flex: none;
+}
+
+@media (max-width: 575.98px) {
+  form[class^="oi-"]:has(> div > input[type="range"]),
+  form[class^="oi-"]:has(> div > select) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.25rem;
   }
 }
