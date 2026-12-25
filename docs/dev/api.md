@@ -48,6 +48,7 @@ The API (`api/app/`) serves the web app. It checks who is calling, keeps course 
 | `/files` | [files.py](../../api/app/routers/files.py) | Read an uploaded file |
 | `/agent/courses` | [agent.py](../../api/app/routers/agent.py) | The Moodle Note Taker agent: course state, `POST /{course}/sync` |
 | `/team` | [team.py](../../api/app/routers/team.py) | Course members, lecturer hand-over, activity |
+| `/schedule`, `/hub`, `/notifications` | [schedule.py](../../api/app/routers/schedule.py) | Scheduled generation settings and `POST /schedule/tick`, KSE Hub connection, in-app notifications |
 | `/student-ai` | [student_ai.py](../../api/app/routers/student_ai.py) | Whether students' Claude may read the course (the MCP), pause, hidden items |
 | `/lecture-notes` | [lecture_notes.py](../../api/app/routers/lecture_notes.py) | Lecture-notes runs, edits and the published page |
 
