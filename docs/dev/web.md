@@ -18,6 +18,7 @@ The web app (`web/`) is a Next.js App Router app with TypeScript, Tailwind and s
 | [src/components/ui/](../../web/src/components/ui/) | shadcn components; add more with `npx shadcn@latest add <name>` |
 | `src/components/course`, `dashboard`, `account` | Course, lecture and account screens |
 | [src/components/course/team-panel.tsx](../../web/src/components/course/team-panel.tsx) | The course page's Team tab: `useTeam`, `TeamPanel` (members, add/remove TA, hand over), activity (`describeEvent`), `RoleBadge` |
+| [src/components/course/student-ai-panel.tsx](../../web/src/components/course/student-ai-panel.tsx) | `StudentAIPanel`: the "Claude for students" block (on/off, pause, connector URL, hide lectures or files, 7-day usage) via `getStudentAI` / `saveStudentAI`; see [mcp.md](mcp.md) |
 | [src/components/lecture-notes/](../../web/src/components/lecture-notes/) | Notes viewer, polling hooks, and the editor |
 | [src/components/agent/agent-trace.tsx](../../web/src/components/agent/agent-trace.tsx) | `AgentTrace`: a run's todos as steps with their actions grouped under them; used by the course agent console and the lecture notes progress section. Built on `ui/trace.tsx` and `ui/collapsible.tsx` |
 | [src/lib/qmd/](../../web/src/lib/qmd/) | Quarto body ⇄ editor nodes (`convert.ts`), ids, citations, attrs; vitest tests and `fixtures/*.qmd` |
