@@ -276,7 +276,8 @@ export type CourseEvent = {
     | "member_added"
     | "member_removed"
     | "lecturer_changed"
-    | "course_started_over";
+    | "course_started_over"
+    | "student_ai_access_changed";
   details: Record<string, unknown>;
   at: string;
   /** null: the worker, or something that happened before the log existed. */
@@ -701,6 +702,32 @@ export type CourseSchedule = {
   error: string | null;
   unmatched_sessions: string[];
 };
+
+/** Whether the course's students may read it from Claude (the KSE Courses MCP). */
+export type StudentAIAccess = {
+  enabled: boolean;
+  /** Hidden from students until then (an exam). */
+  paused_until: string | null;
+  /** Upload paths (`<course>/...`) and whole lectures (`lecture:<session id>`) students don't get. */
+  excluded: string[];
+  /** Where Claude connects. */
+  mcp_url: string;
+  usage: { days: number; calls: number; students: number };
+};
+
+export type StudentAIUpdate = Pick<StudentAIAccess, "enabled" | "paused_until" | "excluded">;
+
+export function getStudentAI(course: string): Promise<StudentAIAccess> {
+  return request(`/student-ai/${encodeURIComponent(course)}`, { cache: "no-store" });
+}
+
+export function saveStudentAI(course: string, update: StudentAIUpdate): Promise<StudentAIAccess> {
+  return request(`/student-ai/${encodeURIComponent(course)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(update),
+  });
+}
 
 export function getSchedule(course: string): Promise<CourseSchedule> {
   return request(`/schedule/${encodeURIComponent(course)}`, { cache: "no-store" });

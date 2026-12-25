@@ -6,7 +6,8 @@ The web app (`web/`) is a Next.js App Router app with TypeScript, Tailwind and s
 
 | Path | What it holds |
 |---|---|
-| [src/auth.ts](../../web/src/auth.ts), [src/proxy.ts](../../web/src/proxy.ts) | Auth.js setup (`AUTH_ALLOWED_DOMAINS`); sends signed-out visitors to `/sign-in` |
+| [src/auth.ts](../../web/src/auth.ts), [src/proxy.ts](../../web/src/proxy.ts) | Auth.js setup (`AUTH_ALLOWED_DOMAINS`); sends signed-out visitors to `/sign-in` (skips `/api` and the MCP paths) |
+| [next.config.ts](../../web/next.config.ts) | `standalone` output; rewrites the KSE Courses MCP paths (`/mcp`, OAuth) to `MCP_ORIGIN` (default on Vercel production: the MCP's CloudFront URL). See [mcp.md](mcp.md) |
 | [src/lib/dal.ts](../../web/src/lib/dal.ts), [api-token.ts](../../web/src/lib/api-token.ts) | `verifySession`, and the signed API call from the server |
 | [src/app/api/[...path]/route.ts](../../web/src/app/api/%5B...path%5D/route.ts) | Browser door to the API: forwards `/api/*` with a short-lived token, streaming |
 | [src/lib/api.ts](../../web/src/lib/api.ts) | Typed API client, path helpers, `ApiError` (with `detail`) |
@@ -18,6 +19,7 @@ The web app (`web/`) is a Next.js App Router app with TypeScript, Tailwind and s
 | [src/components/ui/](../../web/src/components/ui/) | shadcn components; add more with `npx shadcn@latest add <name>` |
 | `src/components/course`, `dashboard`, `account` | Course, lecture and account screens |
 | [src/components/course/team-panel.tsx](../../web/src/components/course/team-panel.tsx) | The course page's Team tab: `useTeam`, `TeamPanel` (members, add/remove TA, hand over), activity (`describeEvent`), `RoleBadge` |
+| [src/components/course/student-ai-panel.tsx](../../web/src/components/course/student-ai-panel.tsx) | `StudentAIPanel`: the "Claude for students" block (on/off, pause, connector URL, hide lectures or files, 7-day usage) via `getStudentAI` / `saveStudentAI`; see [mcp.md](mcp.md) |
 | [src/components/lecture-notes/](../../web/src/components/lecture-notes/) | Notes viewer, polling hooks, and the editor |
 | [src/components/agent/agent-trace.tsx](../../web/src/components/agent/agent-trace.tsx) | `AgentTrace`: a run's todos as steps with their actions grouped under them; used by the course agent console and the lecture notes progress section. Built on `ui/trace.tsx` and `ui/collapsible.tsx` |
 | [src/lib/qmd/](../../web/src/lib/qmd/) | Quarto body ⇄ editor nodes (`convert.ts`), ids, citations, attrs; vitest tests and `fixtures/*.qmd` |

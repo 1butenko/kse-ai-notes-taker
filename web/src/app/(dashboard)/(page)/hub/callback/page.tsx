@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { HubCallback } from "@/components/course/hub-callback";
 
-export const metadata: Metadata = { title: "KSE Hub · KSE Notes" };
+export const metadata: Metadata = { title: "KSE Hub · KSE Materials" };
 
 /** KSE Hub sends the teacher back here after they connect their account (app/kse_hub.py). */
 export default async function HubCallbackPage({

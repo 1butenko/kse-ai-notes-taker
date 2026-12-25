@@ -38,7 +38,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
       <Card className="w-full max-w-sm">
         <CardHeader className="flex flex-col gap-4">
           <Image src="/kse-logo-full.svg" alt="Kyiv School of Economics" width={204} height={40} unoptimized priority />
-          <CardTitle className="text-2xl">Sign in to KSE Notes</CardTitle>
+          <CardTitle className="text-2xl">Sign in to KSE Materials</CardTitle>
           <CardDescription>Use your KSE Google account to see and create your courses.</CardDescription>
         </CardHeader>
         {problem && (

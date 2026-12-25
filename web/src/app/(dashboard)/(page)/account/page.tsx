@@ -5,7 +5,7 @@ import { AccountForm } from "@/components/account/account-form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getMe } from "@/lib/dal";
 
-export const metadata: Metadata = { title: "Account · KSE Notes" };
+export const metadata: Metadata = { title: "Account · KSE Materials" };
 
 export default async function Account() {
   const me = await getMe();

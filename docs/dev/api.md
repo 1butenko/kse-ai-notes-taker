@@ -18,6 +18,7 @@ The API (`api/app/`) serves the web app. It checks who is calling, keeps course 
 | [routers/](../../api/app/routers/) | One module per route group (below) |
 | [note_taker/](../../api/app/note_taker/) | The AI Note Taker; see [docs/note-taker/](../note-taker/overview.md) |
 | [schedule.py](../../api/app/schedule.py), [kse_hub.py](../../api/app/kse_hub.py) | Scheduled generation: planning and its tables; the KSE Hub client (OAuth with PKCE, MCP over Streamable HTTP) |
+| [mcp_server/](../../api/app/mcp_server/) | KSE Courses MCP, a separate process (compose `mcp`); see [mcp.md](mcp.md) |
 | [manage.py](../../api/app/manage.py) | `init-db`, `list`, `set-lecturer <key> <email>` |
 
 ## How it works
@@ -47,6 +48,7 @@ The API (`api/app/`) serves the web app. It checks who is calling, keeps course 
 | `/files` | [files.py](../../api/app/routers/files.py) | Read an uploaded file |
 | `/agent/courses` | [agent.py](../../api/app/routers/agent.py) | The Moodle Note Taker agent: course state, `POST /{course}/sync` |
 | `/team` | [team.py](../../api/app/routers/team.py) | Course members, lecturer hand-over, activity |
+| `/student-ai` | [student_ai.py](../../api/app/routers/student_ai.py) | Whether students' Claude may read the course (the MCP), pause, hidden items |
 | `/lecture-notes` | [lecture_notes.py](../../api/app/routers/lecture_notes.py) | Lecture-notes runs, edits and the published page |
 
 Team routes (any member reads; the lecturer or an admin writes):

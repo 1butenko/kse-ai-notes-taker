@@ -19,6 +19,10 @@ The AI Note Taker's data is in Aurora PostgreSQL (IAM authentication, no passwor
 | `scheduled_generations` | One planned generation per lecture: `due_at`, `status` (`pending`, `started`, `skipped`, `failed`, `done`), `run_id`, `reason`, `attempts` |
 | `notifications` | In-app notifications: `user_id`, `course_key`, `session_id`, `run_id`, `kind` (`notes_ready`, `notes_failed`, `skipped`), `title`, `detail`, `read_at` |
 | `hub_clients`, `hub_oauth_states`, `hub_tokens` | KSE Hub OAuth: the registered client per redirect URI, pending sign-ins (15 min), and each teacher's tokens (encrypted with a key derived from `API_AUTH_SECRET`) |
+| `mcp_clients`, `mcp_pending`, `mcp_codes`, `mcp_tokens` | KSE Courses MCP sign-in (OAuth server): registered Claude clients, sign-ins in progress (single use), authorization codes, access and refresh tokens. Codes and tokens are SHA-256 hashes; `mcp_tokens.grant_id` ties a refresh token to its access tokens |
+| `mcp_course_access` | Per course (`course_key`): `enabled` (off by default), `paused_until`, `excluded` (upload paths and `lecture:<session id>`), `updated_by` |
+| `mcp_enrolments` | A user's Moodle course keys as the bot last read them (`course_keys`, `refreshed_at`; 15-minute cache) |
+| `mcp_calls` | Audit log, one row per MCP tool call: user, client, course, tool, item or query, role, `ok`. Never content |
 
 `make db-init` fills the new tables once: each `owner_id` becomes the course's lecturer (courses that already have members are skipped), and earlier `sync_runs` and `lecture_note_runs` become `moodle_synced` / `notes_generated` events with no actor. Start over deletes the course's members (`team.clear_members`); its events stay.
 

@@ -17,7 +17,7 @@ export async function AppHeader() {
   return (
     <header className="border-b bg-background">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 sm:px-6">
-        <Link href="/" aria-label="KSE Notes" className="flex items-center gap-3 rounded-sm">
+        <Link href="/" aria-label="KSE Materials" className="flex items-center gap-3 rounded-sm">
           <Image
             src="/kse-logo.svg"
             alt=""
@@ -27,7 +27,7 @@ export async function AppHeader() {
             unoptimized
             priority
           />
-          <Badge className="h-8 px-4 text-lg font-medium">Notes</Badge>
+          <Badge className="h-8 px-4 text-lg font-medium">Materials</Badge>
         </Link>
         <div className="ml-auto flex items-center gap-1">
           <NotificationsBell />
