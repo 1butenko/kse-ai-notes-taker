@@ -22,6 +22,7 @@ import {
 import { LectureList } from "@/components/course/lecture-list";
 import { MaterialsPanel } from "@/components/course/materials-panel";
 import { SchedulePanel } from "@/components/course/schedule-panel";
+import { StudentAIPanel } from "@/components/course/student-ai-panel";
 import { SetupReview } from "@/components/course/setup-review";
 import { TeamPanel, useTeam } from "@/components/course/team-panel";
 import { SyllabusUpload } from "@/components/dashboard/syllabus-upload";
@@ -524,6 +525,7 @@ export function CoursePage({ back, course, name, onDeleted }: CoursePageProps) {
             onUploaded={reloadFiles}
           />
           <SchedulePanel plan={plan} />
+          <StudentAIPanel plan={plan} />
         </div>
       )}
     </div>

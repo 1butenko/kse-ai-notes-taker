@@ -12,6 +12,7 @@ Read this page, then the area doc for what you are changing.
 | [worker.md](worker.md) | Worker: model calls, agents, contract with the API |
 | [web.md](web.md) | Web app (Next.js): pages, components, API client, state |
 | [data.md](data.md) | Aurora tables, S3 and uploads layout, files on disk |
+| [mcp.md](mcp.md) | KSE Courses MCP: students' and teachers' Claude reads their courses (OAuth via Google, access rules) |
 | [operations.md](operations.md) | Running locally, env vars, Docker images, deployment, CI |
 
 ## Recent changes
